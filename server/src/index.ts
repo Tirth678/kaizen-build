@@ -4,6 +4,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { getSystemPrompt } from './prompts';
 import { MAX_TOKENS } from './constants';
+import { getTaskClassificationsRequestToJSON } from '@openrouter/sdk/models/operations';
 
 dotenv.config();
 
@@ -21,7 +22,14 @@ const detectTemplate = (prompt: string) => {
   return 'react';
 };
 
-const createUIPrompt = (prompt: string, template: string) => `Design the user-facing experience for the request below.
+app.post('/template', async (req: Request, res: Response) => {
+  if (typeof req.body?.prompt !== 'string' || !req.body.prompt.trim()) {
+    return res.status(400).json({ error: 'A prompt is required.' });
+  }
+
+  const prompt = req.body.prompt.trim();
+  const template = detectTemplate(prompt);
+  const uiPrompt = `Design the user-facing experience for the request below.
 
 User request:
 <request>
@@ -35,8 +43,7 @@ For a terminal app, design an intuitive CLI experience with clear commands, help
 For a Node.js API, focus on predictable endpoints, request and response shapes, validation, and actionable errors rather than adding a frontend.
 
 Make the experience coherent and practical, and ensure the implementation follows the selected template: ${template}.`;
-
-const createInstructions = (template: string) => `${getSystemPrompt()}
+  const instructions = `${getSystemPrompt()}
 
 Generate a complete, working ${template} project that fulfills the user's request.
 
@@ -45,22 +52,13 @@ Use the user's prompt to determine the required functionality and use uiPrompt t
 Stay within the ${template} stack. Do not switch to another framework or generate a different kind of project. Include the files, dependencies, and setup or run commands needed to use the project. Make sensible implementation choices when details are missing, and avoid unrelated features or placeholder implementations.
 
 Return one complete project artifact in the required format, with no extra commentary.`;
-
-app.post('/template', async (req: Request, res: Response) => {
-  if (typeof req.body?.prompt !== 'string' || !req.body.prompt.trim()) {
-    return res.status(400).json({ error: 'A prompt is required.' });
-  }
-
-  const prompt = req.body.prompt.trim();
-  const template = detectTemplate(prompt);
-  const uiPrompt = createUIPrompt(prompt, template);
   let content = '';
 
   try {
     const stream = await client.responses.send({
       responsesRequest: {
         model,
-        instructions: createInstructions(template),
+        instructions,
         maxOutputTokens: MAX_TOKENS,
         input: `prompt: ${prompt}\nuiPrompt: ${uiPrompt}`,
         stream: true,
@@ -97,43 +95,16 @@ app.post('/template', async (req: Request, res: Response) => {
 });
 
 app.post('/chat', async (req: Request, res: Response) => {
-  if (typeof req.body?.text !== 'string' || !req.body.text.trim()) {
-    return res.status(400).json({ error: 'A message is required.' });
-  }
-
-  const prompt = req.body.text.trim();
-  const template = detectTemplate(prompt);
-  const uiPrompt = createUIPrompt(prompt, template);
-  let content = '';
-
-  try {
-    const stream = await client.responses.send({
-      responsesRequest: {
-        model,
-        instructions: createInstructions(template),
-        maxOutputTokens: MAX_TOKENS,
-        input: `prompt: ${prompt}\nuiPrompt: ${uiPrompt}`,
-        stream: true,
-      },
-    });
-
-    for await (const event of stream) {
-      if (event.type === 'response.output_text.delta') {
-        content += event.delta;
-      } else if (event.type === 'error') throw new Error(event.message);
-      else if (event.type === 'response.failed') {
-        throw new Error(event.response.error?.message ?? 'Response failed');
-      } else if (event.type === 'response.incomplete') throw new Error('Response was incomplete');
-      else if (event.type === 'response.completed' && !content) {
-        content = event.response.outputText ?? '';
-      }
+  const prompt = req.body.text;
+  const instructions = `${getSystemPrompt()}`
+  const response = await client.responses.send({
+    responsesRequest: {
+      model,
+      instructions,
+      maxOutputTokens: MAX_TOKENS,
+      input: `prompt: ${prompt}\nuiPrompt: ${}`
     }
-  } catch (error) {
-    console.error('Chat generation failed:', error);
-    return res.status(500).json({ error: 'Chat generation failed.' });
-  }
-
-  return res.json({ prompt, uiPrompt, template, content });
+  })
 })
 
 app.listen(Number(process.env.PORT) || 3000);
