@@ -12,6 +12,21 @@ dotenv.config({ path: resolve(fileURLToPath(new URL('../.env', import.meta.url))
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
+app.use((req: Request, res: Response, next) => {
+  const frontendOrigin = process.env.FRONTEND_URL;
+  const requestOrigin = req.get('origin');
+
+  if (frontendOrigin && requestOrigin === frontendOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', frontendOrigin);
+    res.vary('Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 app.get('/health', (_req: Request, res: Response) => {
   return res.json({ status: 'ok' });
 });
@@ -290,5 +305,9 @@ app.post('/chat', async (req: Request, res: Response) => {
   }
 })
 
-app.listen(Number(process.env.PORT) || 3000);
+export default app;
+
+if (process.env.VERCEL !== '1') {
+  app.listen(Number(process.env.PORT) || 3000);
+}
 
