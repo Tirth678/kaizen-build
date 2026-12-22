@@ -1,4 +1,5 @@
 export type StepStatus = 'pending' | 'running' | 'done';
+export type ProjectTemplate = 'react' | 'node' | 'terminal';
 
 export interface PlannedFile {
   path: string;

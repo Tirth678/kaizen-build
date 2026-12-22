@@ -1,6 +1,8 @@
-import { memo } from 'react';
+import { memo, type ComponentType } from 'react';
 
-export const genericMemo: <T extends keyof JSX.IntrinsicElements | React.JSXElementConstructor<any>>(
-  component: T,
-  propsAreEqual?: (prevProps: React.ComponentProps<T>, nextProps: React.ComponentProps<T>) => boolean,
-) => T & { displayName?: string } = memo;
+export function genericMemo<Props extends object>(
+  component: ComponentType<Props>,
+  propsAreEqual?: (prevProps: Readonly<Props>, nextProps: Readonly<Props>) => boolean,
+) {
+  return memo(component, propsAreEqual);
+}

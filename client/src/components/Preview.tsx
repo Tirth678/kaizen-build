@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BuildFile, BuildStatus } from '../lib/types';
+import type { BuildFile, BuildStatus, ProjectTemplate } from '../lib/types';
 import { startProject } from '../lib/webcontainer';
 import { useWebContainer } from '../hooks/webContainer';
 
 export function Preview({
   files,
   status,
+  template,
+  generating,
+  generationError,
 }: {
   files: BuildFile[];
   status: BuildStatus;
+  template: ProjectTemplate;
+  generating: boolean;
+  generationError: string;
 }) {
   const { webcontainer, error: bootError } = useWebContainer();
   const [url, setUrl] = useState('');
@@ -24,6 +30,7 @@ export function Preview({
 
     void startProject(
       files,
+      template,
       (chunk) => setLog((current) => current + chunk),
       setUrl,
     ).catch((startError: unknown) => {
@@ -33,7 +40,7 @@ export function Preview({
           : 'Could not start the project preview.',
       );
     });
-  }, [files, status, webcontainer]);
+  }, [files, status, template, webcontainer]);
 
   if (status === 'idle') {
     return (
@@ -46,23 +53,28 @@ export function Preview({
   const message =
     bootError ||
     error ||
+    generationError ||
     (status === 'running'
-      ? 'Live preview will start when the project files are ready.'
+      ? generating
+        ? 'Generating your project. The preview will start when the files are ready.'
+        : 'Writing project files. The preview will start shortly.'
       : !url
-        ? 'Starting WebContainer and preparing the project…'
+        ? template === 'react'
+          ? 'Starting WebContainer and preparing the project…'
+          : 'Starting the project in WebContainer; output appears below.'
         : '');
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       {message && (
         <p
-          role={bootError || error ? 'alert' : undefined}
-          className={`px-4 py-3 text-sm ${bootError || error ? 'text-accent' : 'text-foreground/60'}`}
+          role={bootError || error || generationError ? 'alert' : undefined}
+          className={`px-4 py-3 text-sm ${bootError || error || generationError ? 'text-accent' : 'text-foreground/60'}`}
         >
           {message}
         </p>
       )}
-      {url && (
+      {url && template !== 'terminal' && (
         <iframe
           title="Generated project preview"
           src={url}

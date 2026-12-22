@@ -1,61 +1,136 @@
 import { WebContainer, type FileSystemTree } from '@webcontainer/api';
-import type { BuildFile } from './types';
+import type { BuildFile, ProjectTemplate } from './types';
 
-let instance: Promise<WebContainer> | null = null;
-let devProcess: Awaited<ReturnType<WebContainer['spawn']>> | null = null;
+const webContainerPromiseKey = '__kaizenBuildWebContainerPromise' as const;
+type WebContainerGlobal = typeof globalThis & {
+  [webContainerPromiseKey]?: Promise<WebContainer>;
+};
+const webContainerGlobal = globalThis as WebContainerGlobal;
+let projectProcess: Awaited<ReturnType<WebContainer['spawn']>> | null = null;
 let mountedEntries: string[] = [];
 let onServerReady: ((url: string) => void) | null = null;
+let onProjectLog: ((chunk: string) => void) | null = null;
 let serverReadyListenerAdded = false;
+let projectQueue: Promise<void> = Promise.resolve();
 
 export function getWebContainer() {
-  return (instance ??= WebContainer.boot());
+  if (!globalThis.crossOriginIsolated) {
+    return Promise.reject(
+      new Error(
+        'WebContainer requires cross-origin isolation. Serve the app with COOP and COEP headers.',
+      ),
+    );
+  }
+  if (!webContainerGlobal[webContainerPromiseKey]) {
+    const bootPromise = WebContainer.boot();
+    webContainerGlobal[webContainerPromiseKey] = bootPromise;
+    void bootPromise.catch(() => {
+      if (webContainerGlobal[webContainerPromiseKey] === bootPromise) {
+        delete webContainerGlobal[webContainerPromiseKey];
+      }
+    });
+  }
+  return webContainerGlobal[webContainerPromiseKey]!;
 }
 
-function createFileTree(files: BuildFile[]): FileSystemTree {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeRelativePath(filePath: string) {
+  const path = filePath.replace(/\\/g, '/');
+  const segments = path.split('/');
+  if (
+    !path ||
+    path.startsWith('/') ||
+    /^[a-zA-Z]:/.test(path) ||
+    segments.some((segment) => !segment || segment === '.' || segment === '..')
+  ) {
+    throw new Error(`Invalid project file path: ${filePath}`);
+  }
+  return segments.join('/');
+}
+
+function createFileTree(files: BuildFile[], template: ProjectTemplate): FileSystemTree {
+  if (files.length === 0) {
+    throw new Error('The project did not generate any files.');
+  }
+
   const contents = new Map<string, string>();
 
   for (const file of files) {
-    const path = file.path.replace(/\\/g, '/');
-    const segments = path.split('/');
-    if (
-      !path ||
-      path.startsWith('/') ||
-      segments.some((segment) => !segment || segment === '.' || segment === '..')
-    ) {
-      throw new Error(`Invalid project file path: ${file.path}`);
+    contents.set(normalizeRelativePath(file.path), file.content);
+  }
+
+  let manifest: Record<string, unknown> = {};
+  const packageJson = contents.get('package.json');
+  if (packageJson) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(packageJson);
+    } catch {
+      throw new Error('The generated package.json is not valid JSON.');
     }
-    contents.set(segments.join('/'), file.content);
+    if (!isRecord(parsed)) {
+      throw new Error('The generated package.json must contain a JSON object.');
+    }
+    manifest = parsed;
   }
 
-  if (!contents.has('package.json')) {
-    contents.set(
-      'package.json',
-      JSON.stringify({
-        name: 'generated-app',
-        private: true,
-        type: 'module',
-        scripts: { dev: 'vite' },
-        dependencies: { react: '^18.3.1', 'react-dom': '^18.3.1' },
-        devDependencies: {
-          '@vitejs/plugin-react': '^5.1.1',
-          vite: '^7.3.7',
-        },
-      }),
-    );
+  const scripts = isRecord(manifest.scripts) ? manifest.scripts : {};
+  if (template === 'react') {
+    const dependencies = isRecord(manifest.dependencies) ? manifest.dependencies : {};
+    const devDependencies = isRecord(manifest.devDependencies)
+      ? manifest.devDependencies
+      : {};
+    manifest.dependencies = {
+      react: '^18.3.1',
+      'react-dom': '^18.3.1',
+      ...dependencies,
+    };
+    manifest.devDependencies = {
+      vite: '^7.3.7',
+      '@vitejs/plugin-react': '^5.1.1',
+      ...devDependencies,
+    };
+    scripts.dev ??= 'vite';
+  } else if (typeof scripts.start !== 'string') {
+    const entry = [
+      'src/index.js',
+      'src/server.js',
+      'index.js',
+      'server.js',
+      'app.js',
+      'main.js',
+    ].find((path) => contents.has(path));
+    if (!entry) {
+      throw new Error('The project needs a "start" script in package.json.');
+    }
+    scripts.start = `node ${entry}`;
   }
+  manifest.scripts = scripts;
+  contents.set('package.json', JSON.stringify(manifest, null, 2));
 
-  if (!contents.has('index.html')) {
-    contents.set(
-      'index.html',
-      '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Preview</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>',
-    );
-  }
+  if (template === 'react') {
+    const appFile = ['src/App.tsx', 'src/App.jsx'].find((path) => contents.has(path));
+    if (
+      !contents.has('src/main.tsx') &&
+      !contents.has('src/main.jsx') &&
+      appFile
+    ) {
+      contents.set(
+        'src/main.tsx',
+        `import { StrictMode } from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './${appFile.slice('src/'.length).replace(/\.[^.]+$/, '')}';\n\ncreateRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);\n`,
+      );
+    }
 
-  if (!contents.has('src/main.tsx') && contents.has('src/App.tsx')) {
-    contents.set(
-      'src/main.tsx',
-      "import { StrictMode } from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './App';\n\ncreateRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);\n",
-    );
+    if (!contents.has('index.html')) {
+      const entry = contents.has('src/main.jsx') ? 'main.jsx' : 'main.tsx';
+      contents.set(
+        'index.html',
+        `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Preview</title></head><body><div id="root"></div><script type="module" src="/src/${entry}"></script></body></html>`,
+      );
+    }
   }
 
   const tree: FileSystemTree = {};
@@ -67,10 +142,14 @@ function createFileTree(files: BuildFile[]): FileSystemTree {
       if (existing && 'file' in existing) {
         throw new Error(`Project path conflicts with a file: ${segment}`);
       }
-      if (!existing) directory[segment] = { directory: {} };
-      directory = directory[segment].directory;
+      const child = existing ?? { directory: {} };
+      if (!existing) directory[segment] = child;
+      if (!('directory' in child)) {
+        throw new Error(`Project path conflicts with a non-directory: ${segment}`);
+      }
+      directory = child.directory;
     }
-    const name = segments.at(-1)!;
+    const name = segments[segments.length - 1];
     if (directory[name]) {
       throw new Error(`Duplicate project file path: ${path}`);
     }
@@ -82,21 +161,65 @@ function createFileTree(files: BuildFile[]): FileSystemTree {
 
 export async function startProject(
   files: BuildFile[],
+  template: ProjectTemplate,
+  onLog: (chunk: string) => void,
+  onReady: (url: string) => void,
+) {
+  const operation = projectQueue.then(() =>
+    runProject(files, template, onLog, onReady),
+  );
+  projectQueue = operation.catch(() => undefined);
+  return operation;
+}
+
+export async function updateProjectFiles(
+  files: Pick<BuildFile, 'path' | 'content'>[],
+) {
+  const operation = projectQueue.then(async () => {
+    const paths = new Set<string>();
+    const updates = files.map((file) => {
+      const path = normalizeRelativePath(file.path);
+      if (paths.has(path)) {
+        throw new Error(`Duplicate project file path: ${path}`);
+      }
+      paths.add(path);
+      return { path, content: file.content };
+    });
+    if (updates.length === 0) {
+      throw new Error('The project edit did not include any files.');
+    }
+
+    const webcontainer = await getWebContainer();
+    for (const file of updates) {
+      await webcontainer.fs.writeFile(file.path, file.content);
+    }
+  });
+  projectQueue = operation.catch(() => undefined);
+  return operation;
+}
+
+async function runProject(
+  files: BuildFile[],
+  template: ProjectTemplate,
   onLog: (chunk: string) => void,
   onReady: (url: string) => void,
 ) {
   const webcontainer = await getWebContainer();
-  const tree = createFileTree(files);
+  const tree = createFileTree(files, template);
 
   if (!serverReadyListenerAdded) {
     webcontainer.on('server-ready', (_port, url) => onServerReady?.(url));
+    webcontainer.on('error', (error) => {
+      onProjectLog?.(`\n[WebContainer error] ${error.message}\n`);
+    });
     serverReadyListenerAdded = true;
   }
   onServerReady = onReady;
+  onProjectLog = onLog;
 
-  if (devProcess) {
-    devProcess.kill();
-    devProcess = null;
+  if (projectProcess) {
+    projectProcess.kill();
+    projectProcess = null;
   }
 
   for (const entry of mountedEntries) {
@@ -115,15 +238,21 @@ export async function startProject(
     throw new Error(`npm install failed with exit code ${installExitCode}.`);
   }
 
-  const dev = await webcontainer.spawn('npm', ['run', 'dev', '--', '--host', '0.0.0.0']);
-  devProcess = dev;
-  void dev.output
+  const script = template === 'react' ? 'dev' : 'start';
+  onLog(`\n$ npm run ${script}${template === 'react' ? ' -- --host 0.0.0.0' : ''}\n`);
+  const args =
+    template === 'react'
+      ? ['run', script, '--', '--host', '0.0.0.0']
+      : ['run', script];
+  const process = await webcontainer.spawn('npm', args);
+  projectProcess = process;
+  void process.output
     .pipeTo(new WritableStream<string>({ write: onLog }))
     .catch((error: unknown) => {
       onLog(`\n[preview output error] ${error instanceof Error ? error.message : String(error)}\n`);
     });
-  void dev.exit.then((exitCode) => {
-    if (devProcess === dev) devProcess = null;
-    if (exitCode !== 0) onLog(`\n[dev server exited with code ${exitCode}]\n`);
+  void process.exit.then((exitCode) => {
+    if (projectProcess === process) projectProcess = null;
+    onLog(`\n[process exited with code ${exitCode}]\n`);
   });
 }

@@ -10,7 +10,8 @@ import {
   Code2,
 } from 'lucide-react';
 import { BuildEngine } from './lib/engine';
-import type { BuildFile, BuildStep, PlannedStep } from './lib/types';
+import type { BuildFile, BuildStep, PlannedStep, ProjectTemplate } from './lib/types';
+import { updateProjectFiles } from './lib/webcontainer';
 import { StepList } from './components/StepList';
 import { FileExplorer } from './components/FileExplorer';
 import { CodeViewer } from './components/CodeViewer';
@@ -32,12 +33,14 @@ export default function App() {
   const [files, setFiles] = useState<BuildFile[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'running' | 'done'>('idle');
+  const [projectTemplate, setProjectTemplate] = useState<ProjectTemplate>('react');
   const [activeView, setActiveView] = useState<'preview' | 'code'>('preview');
   const [title, setTitle] = useState('');
   const [runCount, setRunCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestError, setRequestError] = useState('');
   const engineRef = useRef<BuildEngine | null>(null);
+  const requestControllerRef = useRef<AbortController | null>(null);
 
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
 
@@ -53,9 +56,9 @@ export default function App() {
   }, [files, status, selectedPath]);
 
   const start = useCallback(
-    (value: string, response: string) => {
+    (value: string, response: string, template: ProjectTemplate) => {
       const text = value.trim();
-      if (!text || status === 'running') return;
+      if (!text) return;
       engineRef.current?.cancel();
 
       const parsedSteps = parseXml(response);
@@ -86,9 +89,9 @@ export default function App() {
       setSteps([]);
       setFiles([]);
       setSelectedPath(null);
+      setProjectTemplate(template);
       setActiveView('preview');
       setStatus('running');
-      setRunCount((c) => c + 1);
 
       const engine = new BuildEngine({
         onStep: setSteps,
@@ -98,43 +101,145 @@ export default function App() {
       engineRef.current = engine;
       engine.run(plan);
     },
-    [status],
+    [],
   );
 
   const reset = () => {
+    requestControllerRef.current?.abort();
+    requestControllerRef.current = null;
     engineRef.current?.cancel();
     engineRef.current = null;
     setSteps([]);
     setFiles([]);
     setSelectedPath(null);
+    setProjectTemplate('react');
     setActiveView('preview');
     setTitle('');
     setPrompt('');
     setStatus('idle');
+    setIsSubmitting(false);
+    setRequestError('');
   };
 
   const submitPrompt = async (value: string) => {
     const text = value.trim();
-    if (!text || status === 'running' || isSubmitting) return;
+    const isFollowUp = status === 'done' && files.length > 0;
+    if (
+      !text ||
+      (status === 'running' && !requestError) ||
+      isSubmitting
+    ) {
+      return;
+    }
 
+    if (!isFollowUp) {
+      engineRef.current?.cancel();
+      engineRef.current = null;
+      setTitle(text);
+      setSteps([]);
+      setFiles([]);
+      setSelectedPath(null);
+      setProjectTemplate('react');
+      setActiveView('preview');
+      setStatus('running');
+      setRunCount((count) => count + 1);
+    }
     setIsSubmitting(true);
     setRequestError('');
+
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
     try {
-      const response = await axios.post<{ content?: unknown }>(
-        `${BACKEND_URL}template`,
-        { prompt: text },
+      const response = await axios.post<{ content?: unknown; template?: unknown }>(
+        `${BACKEND_URL}${isFollowUp ? 'edit' : 'template'}`,
+        isFollowUp
+          ? {
+              text,
+              template: projectTemplate,
+              files: files.map(({ path, content }) => ({ path, content })),
+            }
+          : { prompt: text },
+        { signal: controller.signal },
       );
       if (typeof response.data.content !== 'string') {
         throw new Error('The template service returned no project content.');
       }
-      start(text, response.data.content);
+
+      if (isFollowUp) {
+        const existingPaths = new Set(files.map((file) => file.path));
+        const protectedPaths = new Set([
+          'package.json',
+          'package-lock.json',
+          'pnpm-lock.yaml',
+          'yarn.lock',
+          'bun.lock',
+        ]);
+        const updates = parseXml(response.data.content)
+          .filter((step) => step.type === StepType.CreateFile && step.path)
+          .map((step) => ({
+            path: step.path!,
+            content: step.code ?? '',
+          }));
+
+        if (updates.length === 0) {
+          throw new Error('The edit service returned no file changes.');
+        }
+        const invalidPath = updates.find(
+          ({ path }) => !existingPaths.has(path) || protectedPaths.has(path),
+        );
+        if (invalidPath) {
+          throw new Error(
+            `Follow-up edits can only change existing source files: ${invalidPath.path}`,
+          );
+        }
+
+        await updateProjectFiles(updates);
+        const changedContent = new Map(
+          updates.map(({ path, content }) => [path, content]),
+        );
+        setFiles((currentFiles) =>
+          currentFiles.map((file) => {
+            const content = changedContent.get(file.path);
+            return content === undefined
+              ? file
+              : { ...file, content, totalLength: content.length, done: true };
+          }),
+        );
+        setSteps((currentSteps) => [
+          ...currentSteps,
+          ...updates.map(({ path }, index) => ({
+            id: `edit-${Date.now()}-${index}`,
+            title: `Updated ${path}`,
+            lines: [],
+            status: 'done' as const,
+          })),
+        ]);
+        setPrompt('');
+        return;
+      }
+
+      const template = response.data.template;
+      if (template !== 'react' && template !== 'node' && template !== 'terminal') {
+        throw new Error('The template service returned an unsupported project type.');
+      }
+      start(text, response.data.content, template);
+      setPrompt('');
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const message = axios.isAxiosError<{ error?: string }>(error)
-        ? error.response?.data?.error ?? error.message
-        : 'Unable to reach the template service.';
+        ? error.response?.data?.error ??
+          (error.request
+            ? 'Could not reach the template service. Start the backend on port 3000 or configure VITE_BACKEND_URL.'
+            : error.message)
+        : error instanceof Error
+          ? error.message
+          : 'Unable to reach the template service.';
       setRequestError(message);
     } finally {
-      setIsSubmitting(false);
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -184,7 +289,7 @@ export default function App() {
               className="w-full resize-none bg-transparent px-4 py-3 text-[15px] leading-relaxed text-foreground placeholder:text-foreground/35 focus:outline-none"
             />
             <div className="flex items-center justify-between px-2 pb-1">
-              <p className="text-xs text-foreground/45">INTELLECT-4 (free)</p>
+              <p className="text-xs text-foreground/45">nvidia/nemotron-3.5-super-vl:free</p>
               <button
                 type="submit"
                 disabled={!prompt.trim() || isSubmitting}
@@ -229,13 +334,24 @@ export default function App() {
           <p className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/55">
             {title || 'Building…'}
           </p>
-        {status === 'running' && (
-          <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-            Building
+        {requestError && (
+          <span className="rounded-full bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent ring-1 ring-accent/30">
+            Failed
           </span>
         )}
-        {status === 'done' && (
+        {isSubmitting && status === 'done' && (
+          <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+            Updating
+          </span>
+        )}
+        {status === 'running' && !requestError && (
+          <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+            {isSubmitting ? 'Generating' : 'Building'}
+          </span>
+        )}
+        {status === 'done' && !isSubmitting && (
           <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
             Complete
           </span>
@@ -255,13 +371,25 @@ export default function App() {
           <input
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder={status === 'running' ? 'Wait for the build to finish…' : 'Describe another change and press Enter…'}
-            disabled={status === 'running'}
+            placeholder={
+              isSubmitting
+                ? status === 'done'
+                  ? 'Applying changes…'
+                  : 'Generating your project…'
+                : status === 'running' && !requestError
+                  ? 'Wait for the build to finish…'
+                  : 'Describe another change and press Enter…'
+            }
+            disabled={isSubmitting || (status === 'running' && !requestError)}
             className="w-full bg-transparent text-sm text-foreground placeholder:text-foreground/35 focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"
-            disabled={!prompt.trim() || status === 'running' || isSubmitting}
+            disabled={
+              !prompt.trim() ||
+              isSubmitting ||
+              (status === 'running' && !requestError)
+            }
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-background transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
             aria-label="Build"
           >
@@ -281,7 +409,10 @@ export default function App() {
             <PanelLeft className="h-3.5 w-3.5" />
             Build steps
           </div>
-          <StepList steps={steps} running={status === 'running'} />
+          <StepList
+            steps={steps}
+            running={status === 'running' && !requestError}
+          />
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
@@ -320,7 +451,13 @@ export default function App() {
           </div>
           <div className="min-h-0 flex-1">
             {activeView === 'preview' ? (
-              <Preview files={files} status={status} />
+              <Preview
+                files={files}
+                status={status}
+                template={projectTemplate}
+                generating={isSubmitting}
+                generationError={requestError}
+              />
             ) : (
               <CodeViewer file={selectedFile} />
             )}
