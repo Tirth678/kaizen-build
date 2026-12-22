@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BuildFile } from '../lib/types';
 
 function Keyword({ children }: { children: string }) {
-  return <span className="text-[#ff7b72]">{children}</span>;
+  return <span className="text-accent">{children}</span>;
 }
 
 function highlightLine(line: string, key: number) {
@@ -33,7 +33,7 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
   if (!file) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-neutral-600">
+        <p className="text-sm text-foreground/40">
           Select a file to watch it being written
         </p>
       </div>
@@ -47,39 +47,39 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-white/5 px-4 py-2">
-        <p className="truncate font-mono text-xs text-neutral-400">{file.path}</p>
+      <div className="flex items-center justify-between border-b border-foreground/10 bg-surface px-4 py-2">
+        <p className="truncate font-mono text-xs text-foreground/65">{file.path}</p>
         <div className="ml-4 flex shrink-0 items-center gap-3">
           {!file.done && (
-            <span className="text-[11px] font-medium text-emerald-400">
+            <span className="text-[11px] font-medium text-primary">
               {pct}%
             </span>
           )}
           {file.done && (
-            <span className="text-[11px] text-neutral-500">{lines.length} lines</span>
+            <span className="text-[11px] text-foreground/50">{lines.length} lines</span>
           )}
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-neutral-500">
+          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-foreground/50">
             <input
               type="checkbox"
               checked={autoScroll}
               onChange={(e) => setAutoScroll(e.target.checked)}
-              className="h-3 w-3 accent-emerald-500"
+              className="h-3 w-3 accent-primary"
             />
             follow
           </label>
         </div>
       </div>
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-[#0a0e14] px-4 py-3">
-        <pre className="font-mono text-[12px] leading-[1.7] text-neutral-300">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3">
+        <pre className="font-mono text-[12px] leading-[1.7] text-foreground/80">
           {lines.map((line, i) => (
             <div key={i} className="flex">
-              <span className="w-8 shrink-0 select-none pr-3 text-right text-neutral-700">
+              <span className="w-8 shrink-0 select-none pr-3 text-right text-foreground/30">
                 {i + 1}
               </span>
               <code className="whitespace-pre-wrap break-words">
                 {highlightLine(line, i)}
                 {i === lines.length - 1 && !file.done && (
-                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-400 align-text-bottom" />
+                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-primary align-text-bottom" />
                 )}
               </code>
             </div>

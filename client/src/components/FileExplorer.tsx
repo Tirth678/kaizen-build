@@ -56,27 +56,27 @@ function Node({
           onClick={() => (isFolder ? toggle(node.path) : node.file && onSelect(node.file))}
           className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[13px] transition-colors ${
             active
-              ? 'bg-emerald-500/15 text-emerald-300'
-              : 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
+              ? 'bg-primary/10 text-primary'
+              : 'text-foreground/65 hover:bg-foreground/5 hover:text-foreground'
           }`}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
         >
-          <span className="w-3 shrink-0 text-[10px] text-neutral-500">
+          <span className="w-3 shrink-0 text-[10px] text-foreground/50">
             {isFolder ? (open ? openIcon : folderIcon) : ''}
           </span>
           {isFolder ? (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={open ? 'text-emerald-400' : 'text-neutral-500'}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={open ? 'text-primary' : 'text-foreground/50'}>
               <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
             </svg>
           ) : (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={active ? 'text-emerald-400' : 'text-neutral-500'}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={active ? 'text-primary' : 'text-foreground/50'}>
               <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
               <path d="M14 2v4a2 2 0 0 0 2 2h4" />
             </svg>
           )}
           <span className="truncate">{node.name}</span>
           {node.file && !node.file.done && (
-            <span className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-400" />
+            <span className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
           )}
         </button>
       )}
@@ -145,7 +145,7 @@ export function FileExplorer({
   return (
     <div className="py-2">
       {files.length === 0 ? (
-        <p className="px-3 py-6 text-center text-xs text-neutral-600">
+        <p className="px-3 py-6 text-center text-xs text-foreground/40">
           Generated files will appear here
         </p>
       ) : (

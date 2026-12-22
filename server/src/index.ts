@@ -4,12 +4,15 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { getSystemPrompt } from './prompts';
 import { MAX_TOKENS } from './constants';
-import { getTaskClassificationsRequestToJSON } from '@openrouter/sdk/models/operations';
 
 dotenv.config();
 
 const app = express();
 app.use(express.json());
+
+app.get('/health', (_req: Request, res: Response) => {
+  return res.json({ status: 'ok' });
+});
 
 const client = new OpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -95,16 +98,28 @@ Return one complete project artifact in the required format, with no extra comme
 });
 
 app.post('/chat', async (req: Request, res: Response) => {
-  const prompt = req.body.text;
-  const instructions = `${getSystemPrompt()}`
-  const response = await client.responses.send({
-    responsesRequest: {
-      model,
-      instructions,
-      maxOutputTokens: MAX_TOKENS,
-      input: `prompt: ${prompt}\nuiPrompt: ${}`
-    }
-  })
+  if (typeof req.body?.text !== 'string' || !req.body.text.trim()) {
+    return res.status(400).json({ error: 'Text is required.' });
+  }
+
+  const text = req.body.text.trim();
+  const uiPrompt = typeof req.body.uiPrompt === 'string' ? req.body.uiPrompt : '';
+
+  try {
+    const response = await client.responses.send({
+      responsesRequest: {
+        model,
+        instructions: getSystemPrompt(),
+        maxOutputTokens: MAX_TOKENS,
+        input: `prompt: ${text}\nuiPrompt: ${uiPrompt}`,
+      },
+    });
+
+    return res.json({ content: response.outputText ?? '' });
+  } catch (error) {
+    console.error('Chat request failed:', error);
+    return res.status(500).json({ error: 'Chat request failed.' });
+  }
 })
 
 app.listen(Number(process.env.PORT) || 3000);
