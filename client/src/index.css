@@ -19,6 +19,7 @@
 @layer base {
   html {
     background: var(--color-background);
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
@@ -48,6 +49,16 @@
 }
 
 @layer components {
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app-landing {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
   .app-aurora {
     position: relative;
     isolation: isolate;
@@ -123,7 +134,7 @@
   }
 
   .chip {
-    @apply rounded-full border border-foreground/10 bg-surface/40 px-3.5 py-1.5 text-xs text-foreground/60;
+    @apply max-w-full whitespace-normal rounded-full border border-foreground/10 bg-surface/40 px-3.5 py-1.5 text-left text-xs text-foreground/60;
     transition:
       color var(--dur-base) var(--ease-out),
       background-color var(--dur-base) var(--ease-out),

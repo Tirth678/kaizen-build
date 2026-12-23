@@ -112,6 +112,19 @@ function createFileTree(files: BuildFile[], template: ProjectTemplate): FileSyst
   contents.set('package.json', JSON.stringify(manifest, null, 2));
 
   if (template === 'react') {
+    const hasViteConfig = [
+      'vite.config.ts',
+      'vite.config.js',
+      'vite.config.mts',
+      'vite.config.mjs',
+    ].some((path) => contents.has(path));
+    if (!hasViteConfig) {
+      contents.set(
+        'vite.config.js',
+        "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n\nexport default defineConfig({\n  plugins: [react()],\n});\n",
+      );
+    }
+
     const appFile = ['src/App.tsx', 'src/App.jsx'].find((path) => contents.has(path));
     if (
       !contents.has('src/main.tsx') &&

@@ -52,7 +52,7 @@ function Node({
       {node.name && (
         <button
           onClick={() => (isFolder ? toggle(node.path) : node.file && onSelect(node.file))}
-          className={`group flex w-full animate-fade-in items-center gap-1.5 rounded-lg py-1.5 pr-2 text-left text-[13px] transition-colors duration-150 ${
+          className={`group flex w-full animate-fade-in items-center gap-1.5 rounded-lg py-2 pr-2 text-left text-[13px] transition-colors duration-150 sm:py-1.5 ${
             active
               ? 'bg-primary/10 text-primary'
               : 'text-foreground/65 hover:bg-foreground/5 hover:text-foreground'

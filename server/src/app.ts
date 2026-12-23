@@ -210,7 +210,7 @@ Use the user's prompt to determine the required functionality and use uiPrompt t
 
 Stay within the ${template} stack. Do not switch to another framework or generate a different kind of project. Include the files, dependencies, and setup or run commands needed to use the project. Make sensible implementation choices when details are missing, and avoid unrelated features or placeholder implementations.
 
-The project will run inside WebContainer after all files are written. For React, provide a package.json with a "dev" script that starts the browser app and an index.html entry. For Node.js APIs and terminal apps, provide a package.json with a "start" script that runs the main entry point. Node.js HTTP servers must listen on 0.0.0.0 and use process.env.PORT || 3000. Include every runtime dependency in package.json; do not rely on shell actions to install missing dependencies.
+The project will run inside WebContainer after all files are written. For React, provide a package.json with a "dev" script that starts the browser app, an index.html entry, and a vite.config.js that configures @vitejs/plugin-react. For Node.js APIs and terminal apps, provide a package.json with a "start" script that runs the main entry point. Node.js HTTP servers must listen on 0.0.0.0 and use process.env.PORT || 3000. Include every runtime dependency in package.json; do not rely on shell actions to install missing dependencies.
 
 Keep the project focused and compact. Avoid verbose comments, documentation, lockfiles, and files that are not needed to run the requested project.
 

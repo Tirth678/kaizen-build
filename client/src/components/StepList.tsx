@@ -78,7 +78,7 @@ export function StepList({ steps, running }: { steps: BuildStep[]; running: bool
   }, [steps]);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4">
       {steps.length === 0 && (
         <div className="animate-fade-in flex flex-col items-center gap-2 px-4 py-8 text-center">
           <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />

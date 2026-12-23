@@ -63,7 +63,7 @@ function StatusPill({
       : 'bg-primary/10 text-primary ring-primary/30';
   return (
     <span
-      className={`inline-flex animate-fade-in items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${toneClass}`}
+      className={`inline-flex shrink-0 animate-fade-in items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${toneClass}`}
     >
       {pulse && (
         <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-current" />
@@ -103,6 +103,9 @@ export default function App() {
   const [activeView, setActiveView] = useState<'preview' | 'code'>(
     initialSession?.activeView ?? 'preview',
   );
+  const [mobileView, setMobileView] = useState<'steps' | 'preview' | 'code' | 'files'>(
+    initialSession ? (initialSession.activeView === 'code' ? 'code' : 'preview') : 'steps',
+  );
   const [title, setTitle] = useState(initialSession?.title ?? '');
   const [runCount, setRunCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -112,6 +115,7 @@ export default function App() {
   const sessionIdRef = useRef(initialSession?.id ?? createSessionId());
   const createdAtRef = useRef(initialSession?.createdAt ?? Date.now());
   const snapshotRef = useRef<CachedSession | null>(null);
+  const previousStatusRef = useRef(status);
 
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
 
@@ -162,6 +166,13 @@ export default function App() {
     setSelectedPath(latest ? latest.path : null);
   }, [files, status, selectedPath]);
 
+  useEffect(() => {
+    if (previousStatusRef.current === 'running' && status === 'done') {
+      setMobileView((current) => (current === 'steps' ? activeView : current));
+    }
+    previousStatusRef.current = status;
+  }, [status, activeView]);
+
   const start = useCallback(
     (value: string, response: string, template: ProjectTemplate) => {
       const text = value.trim();
@@ -198,6 +209,7 @@ export default function App() {
       setSelectedPath(null);
       setProjectTemplate(template);
       setActiveView('preview');
+      setMobileView('steps');
       setStatus('running');
 
       const engine = new BuildEngine({
@@ -225,6 +237,7 @@ export default function App() {
     setSelectedPath(null);
     setProjectTemplate('react');
     setActiveView('preview');
+    setMobileView('steps');
     setTitle('');
     setPrompt('');
     setStatus('idle');
@@ -254,6 +267,7 @@ export default function App() {
       setSelectedPath(null);
       setProjectTemplate('react');
       setActiveView('preview');
+      setMobileView('steps');
       setStatus('running');
       setRunCount((count) => count + 1);
     }
@@ -368,26 +382,34 @@ export default function App() {
     }
   };
 
+  const handleSelectFile = (file: BuildFile) => {
+    setSelectedPath(file.path);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setActiveView('code');
+      setMobileView('code');
+    }
+  };
+
   const hasRun = status !== 'idle';
   const busy = isSubmitting || (status === 'running' && !requestError);
 
   if (!hasRun) {
     return (
-      <div className="app-aurora app-grid relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background px-6 py-12 text-foreground">
+      <div className="app-aurora app-grid app-landing relative flex flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-8 text-foreground sm:px-6 sm:py-12">
         <div className="w-full max-w-2xl">
-          <div className="mb-10 text-center">
-            <div className="animate-fade-in-up mb-6 flex justify-center">
+          <div className="mb-8 text-center sm:mb-10">
+            <div className="animate-fade-in-up mb-5 flex justify-center sm:mb-6">
               <Logo />
             </div>
             <h1
-              className="animate-fade-in-up text-4xl font-semibold tracking-tight sm:text-[2.75rem] sm:leading-tight"
+              className="animate-fade-in-up text-3xl font-semibold leading-tight tracking-tight sm:text-4xl md:text-[2.75rem]"
               style={{ animationDelay: '70ms' }}
             >
               Describe it.{' '}
               <span className="text-primary">Watch it build.</span>
             </h1>
             <p
-              className="animate-fade-in-up mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-foreground/55"
+              className="animate-fade-in-up mx-auto mt-3 max-w-lg text-sm leading-relaxed text-foreground/55 sm:mt-4 sm:text-[15px]"
               style={{ animationDelay: '130ms' }}
             >
               Write a prompt and press Enter. Steps stream on the left while
@@ -406,17 +428,18 @@ export default function App() {
               onKeyDown={handleKeyDown}
               rows={3}
               autoFocus
+              enterKeyHint="send"
               placeholder="e.g. A booking page for a hair salon with time slots…"
-              className="w-full resize-none bg-transparent px-4 py-3 text-[15px] leading-relaxed text-foreground placeholder:text-foreground/35 focus:outline-none"
+              className="w-full resize-none bg-transparent px-3 py-3 text-base leading-relaxed text-foreground placeholder:text-foreground/35 focus:outline-none sm:px-4 sm:text-[15px]"
             />
-            <div className="flex items-center justify-between gap-3 px-2 pb-1">
-              <p className="truncate font-mono text-[11px] text-foreground/40">
+            <div className="flex items-center justify-between gap-2 px-1 pb-1 sm:gap-3 sm:px-2">
+              <p className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/40">
                 nvidia/nemotron-3.5-super-vl:free
               </p>
               <button
                 type="submit"
                 disabled={!prompt.trim() || isSubmitting}
-                className="btn btn-primary px-4 py-2 text-sm"
+                className="btn btn-primary shrink-0 px-4 py-2 text-sm"
               >
                 {isSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -427,18 +450,21 @@ export default function App() {
               </button>
             </div>
             {requestError && (
-              <p role="alert" className="animate-fade-in px-4 pb-2 text-sm text-accent">
+              <p
+                role="alert"
+                className="animate-fade-in px-3 pb-2 text-sm text-accent sm:px-4"
+              >
                 {requestError}
               </p>
             )}
           </form>
 
           <div
-            className="animate-fade-in-up mt-6 flex flex-wrap justify-center gap-2"
+            className="animate-fade-in-up mt-5 flex flex-wrap justify-center gap-2 sm:mt-6"
             style={{ animationDelay: '250ms' }}
           >
             {SUGGESTIONS.map((s) => (
-              <button key={s} onClick={() => setPrompt(s)} className="chip">
+              <button key={s} onClick={() => setPrompt(s)} className="chip max-w-full">
                 {s}
               </button>
             ))}
@@ -451,9 +477,9 @@ export default function App() {
   return (
     <div
       key={runCount}
-      className="flex h-screen flex-col bg-background text-foreground"
+      className="app-shell flex flex-col overflow-hidden bg-background text-foreground"
     >
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-foreground/10 bg-surface/90 px-3 backdrop-blur sm:px-4">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-foreground/10 bg-surface/90 px-3 backdrop-blur sm:gap-3 sm:px-4">
         <Logo size="sm" />
         <p className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/55">
           {title || 'Building…'}
@@ -468,18 +494,19 @@ export default function App() {
         {status === 'done' && !isSubmitting && <StatusPill>Complete</StatusPill>}
         <button
           onClick={reset}
-          className="btn btn-ghost h-8 rounded-lg px-2.5 text-xs"
+          aria-label="New build"
+          className="btn btn-ghost h-9 w-9 shrink-0 rounded-lg p-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          New build
+          <span className="hidden sm:inline">New build</span>
         </button>
       </header>
 
       <form
         onSubmit={handleSubmit}
-        className="shrink-0 border-b border-foreground/10 bg-background/80 px-4 py-3 backdrop-blur"
+        className="shrink-0 border-b border-foreground/10 bg-background/80 px-3 py-2.5 backdrop-blur sm:px-4 sm:py-3"
       >
-        <div className="field flex items-center gap-2.5 px-3 py-2">
+        <div className="field flex items-center gap-2 px-2.5 py-1.5 sm:gap-2.5 sm:px-3 sm:py-2">
           <Sparkles className="h-4 w-4 shrink-0 text-primary" />
           <input
             value={prompt}
@@ -494,12 +521,14 @@ export default function App() {
                   : 'Describe another change and press Enter…'
             }
             disabled={busy}
-            className="w-full bg-transparent text-sm text-foreground placeholder:text-foreground/35 focus:outline-none disabled:opacity-50"
+            enterKeyHint="send"
+            autoComplete="off"
+            className="min-w-0 w-full flex-1 bg-transparent text-base text-foreground placeholder:text-foreground/35 focus:outline-none disabled:opacity-50 sm:text-sm"
           />
           <button
             type="submit"
             disabled={!prompt.trim() || busy}
-            className="btn btn-primary h-8 w-8 shrink-0 rounded-lg p-0"
+            className="btn btn-primary h-9 w-9 shrink-0 rounded-lg p-0 sm:h-8 sm:w-8"
             aria-label="Build"
           >
             {isSubmitting ? (
@@ -516,8 +545,65 @@ export default function App() {
         )}
       </form>
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[320px] shrink-0 flex-col border-r border-foreground/10 bg-surface/60">
+      <nav
+        className="flex shrink-0 items-center gap-0.5 border-b border-foreground/10 bg-surface/60 px-1.5 py-1.5 lg:hidden"
+        role="tablist"
+        aria-label="Workspace panels"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'steps'}
+          onClick={() => setMobileView('steps')}
+          className={`tab min-w-0 flex-1 justify-center gap-1 whitespace-nowrap px-1.5 py-2 ${mobileView === 'steps' ? 'tab-active' : 'tab-idle'}`}
+        >
+          <PanelLeft className="h-3.5 w-3.5" />
+          Steps
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'preview'}
+          onClick={() => {
+            setMobileView('preview');
+            setActiveView('preview');
+          }}
+          className={`tab min-w-0 flex-1 justify-center gap-1 whitespace-nowrap px-1.5 py-2 ${mobileView === 'preview' ? 'tab-active' : 'tab-idle'}`}
+        >
+          <Eye className="h-3.5 w-3.5" />
+          Preview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'code'}
+          onClick={() => {
+            setMobileView('code');
+            setActiveView('code');
+          }}
+          className={`tab min-w-0 flex-1 justify-center gap-1 whitespace-nowrap px-1.5 py-2 ${mobileView === 'code' ? 'tab-active' : 'tab-idle'}`}
+        >
+          <Code2 className="h-3.5 w-3.5" />
+          Code
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'files'}
+          onClick={() => setMobileView('files')}
+          className={`tab min-w-0 flex-1 justify-center gap-1 whitespace-nowrap px-1.5 py-2 ${mobileView === 'files' ? 'tab-active' : 'tab-idle'}`}
+        >
+          <FolderTree className="h-3.5 w-3.5" />
+          Files
+        </button>
+      </nav>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside
+          className={`${
+            mobileView === 'steps' ? 'flex' : 'hidden'
+          } min-h-0 w-full flex-1 flex-col bg-surface/60 lg:flex lg:w-[320px] lg:flex-none lg:shrink-0 lg:border-r lg:border-foreground/10`}
+        >
           <div className="panel-header">
             <PanelLeft className="h-3.5 w-3.5" />
             Build steps
@@ -525,8 +611,12 @@ export default function App() {
           <StepList steps={steps} running={status === 'running' && !requestError} />
         </aside>
 
-        <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-foreground/10 bg-surface/90 px-4">
+        <section
+          className={`${
+            mobileView === 'preview' || mobileView === 'code' ? 'flex' : 'hidden'
+          } min-h-0 min-w-0 flex-1 flex-col lg:flex`}
+        >
+          <div className="hidden h-11 shrink-0 items-center gap-2 border-b border-foreground/10 bg-surface/90 px-4 lg:flex">
             <PanelRight className="h-3.5 w-3.5 text-foreground/40" />
             <div
               className="flex items-center gap-1 rounded-lg bg-foreground/5 p-0.5"
@@ -555,22 +645,33 @@ export default function App() {
               </button>
             </div>
           </div>
-          <div key={activeView} className="min-h-0 flex-1 animate-fade-in">
-            {activeView === 'preview' ? (
-              <Preview
-                files={files}
-                status={status}
-                template={projectTemplate}
-                generating={isSubmitting}
-                generationError={requestError}
-              />
-            ) : (
-              <CodeViewer file={selectedFile} />
-            )}
+          <div
+            className={`min-h-0 flex-1 flex-col ${
+              activeView === 'preview' ? 'flex animate-fade-in' : 'hidden'
+            }`}
+          >
+            <Preview
+              files={files}
+              status={status}
+              template={projectTemplate}
+              generating={isSubmitting}
+              generationError={requestError}
+            />
+          </div>
+          <div
+            className={`min-h-0 flex-1 flex-col ${
+              activeView === 'code' ? 'flex animate-fade-in' : 'hidden'
+            }`}
+          >
+            <CodeViewer file={selectedFile} />
           </div>
         </section>
 
-        <aside className="flex w-[280px] shrink-0 flex-col border-l border-foreground/10 bg-surface/60">
+        <aside
+          className={`${
+            mobileView === 'files' ? 'flex' : 'hidden'
+          } min-h-0 w-full flex-1 flex-col bg-surface/60 lg:flex lg:w-[280px] lg:flex-none lg:shrink-0 lg:border-l lg:border-foreground/10`}
+        >
           <div className="panel-header">
             <FolderTree className="h-3.5 w-3.5" />
             Explorer
@@ -579,7 +680,7 @@ export default function App() {
             <FileExplorer
               files={files}
               selectedPath={selectedPath}
-              onSelect={(f) => setSelectedPath(f.path)}
+              onSelect={handleSelectFile}
             />
           </div>
           {files.length > 0 && (

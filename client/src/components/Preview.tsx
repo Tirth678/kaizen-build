@@ -45,7 +45,7 @@ export function Preview({
 
   if (status === 'idle') {
     return (
-      <div className="flex h-full items-center justify-center bg-background px-6 text-center">
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-background px-4 text-center sm:px-6">
         <p className="text-sm text-foreground/60">Preview appears here.</p>
       </div>
     );
@@ -64,24 +64,24 @@ export function Preview({
         : '';
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
       {alertMessage ? (
         <div
           role="alert"
-          className="m-4 flex animate-fade-in-up items-start gap-2.5 rounded-xl border border-accent/25 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-accent"
+          className="m-3 flex animate-fade-in-up items-start gap-2.5 rounded-xl border border-accent/25 bg-accent/5 px-3 py-2.5 text-sm leading-relaxed text-accent sm:m-4 sm:px-4 sm:py-3"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{alertMessage}</span>
         </div>
       ) : loadingMessage ? (
-        <div className="flex flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-6 text-center">
+        <div className="flex flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-4 text-center sm:px-6">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/25">
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           </span>
           <p className="max-w-sm text-sm leading-relaxed text-foreground/55">
             {loadingMessage}
           </p>
-          <div className="mt-1 h-1 w-48 overflow-hidden rounded-full bg-foreground/10">
+          <div className="mt-1 h-1 w-40 overflow-hidden rounded-full bg-foreground/10 sm:w-48">
             <div className="h-full w-1/3 animate-progress rounded-full bg-primary" />
           </div>
         </div>
@@ -95,12 +95,12 @@ export function Preview({
         />
       )}
       {log && (
-        <details className="group max-h-40 shrink-0 border-t border-foreground/10 bg-surface/50">
-          <summary className="flex cursor-pointer select-none list-none items-center gap-2 px-4 py-2 text-xs text-foreground/50 transition-colors duration-150 hover:text-foreground/75">
+        <details className="group max-h-32 shrink-0 border-t border-foreground/10 bg-surface/50 sm:max-h-40">
+          <summary className="flex cursor-pointer select-none list-none items-center gap-2 px-3 py-2.5 text-xs text-foreground/50 transition-colors duration-150 hover:text-foreground/75 sm:px-4 sm:py-2">
             <ChevronRight className="h-3 w-3 transition-transform duration-200 group-open:rotate-90" />
             WebContainer logs
           </summary>
-          <pre className="max-h-32 overflow-auto whitespace-pre-wrap px-4 pb-3 font-mono text-[11px] leading-relaxed text-foreground/55">
+          <pre className="max-h-24 overflow-auto whitespace-pre-wrap px-3 pb-3 font-mono text-[11px] leading-relaxed text-foreground/55 sm:max-h-32 sm:px-4">
             {log}
           </pre>
         </details>

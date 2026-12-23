@@ -175,7 +175,7 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
 
   if (!file) {
     return (
-      <div className="flex h-full animate-fade-in flex-col items-center justify-center gap-3">
+      <div className="flex min-h-0 flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-4 text-center">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/5 text-foreground/35 ring-1 ring-foreground/10">
           <FileCode2 className="h-5 w-5" />
         </span>
@@ -193,9 +193,9 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
   const state: HighlightState = { inBlockComment: false };
 
   return (
-    <div className="flex h-full animate-fade-in flex-col" style={{ background: COLORS.background }}>
+    <div className="flex min-h-0 flex-1 animate-fade-in flex-col" style={{ background: COLORS.background }}>
       <div
-        className="flex h-10 shrink-0 items-center justify-between border-b px-4"
+        className="flex h-10 shrink-0 items-center justify-between border-b px-3 sm:px-4"
         style={{ background: COLORS.chrome, borderColor: COLORS.border }}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -207,7 +207,7 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
             {file.path}
           </span>
         </div>
-        <div className="ml-4 flex shrink-0 items-center gap-3">
+        <div className="ml-2 flex shrink-0 items-center gap-2.5 sm:ml-4 sm:gap-3">
           {!file.done && (
             <span className="font-mono text-[11px] font-medium" style={{ color: COLORS.keyword }}>
               {pct}%
@@ -219,14 +219,14 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
             </span>
           )}
           <label
-            className="flex cursor-pointer select-none items-center gap-1.5 text-[11px] transition-colors duration-150"
+            className="-my-2 flex cursor-pointer select-none items-center gap-1.5 py-2 text-[11px] transition-colors duration-150"
             style={{ color: '#9d9d9d' }}
           >
             <input
               type="checkbox"
               checked={autoScroll}
               onChange={(e) => setAutoScroll(e.target.checked)}
-              className="h-3 w-3 cursor-pointer"
+              className="h-3.5 w-3.5 cursor-pointer sm:h-3 sm:w-3"
               style={{ accentColor: '#007acc' }}
             />
             follow
@@ -235,17 +235,17 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
       </div>
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+        className="min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-3"
         style={{ background: COLORS.background }}
       >
         <pre
-          className="font-mono text-[12px] leading-[1.6]"
+          className="font-mono text-[11px] leading-[1.6] sm:text-[12px]"
           style={{ color: COLORS.text }}
         >
           {lines.map((line, i) => (
             <div key={i} className="flex">
               <span
-                className="w-10 shrink-0 select-none pr-4 text-right"
+                className="w-9 shrink-0 select-none pr-3 text-right sm:w-10 sm:pr-4"
                 style={{ color: COLORS.muted }}
               >
                 {i + 1}

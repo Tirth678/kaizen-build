@@ -206,6 +206,15 @@ Here are some examples of correct usage of artifacts:
           npm install --save-dev vite
         </boltAction>
 
+        <boltAction type="file" filePath="vite.config.js">
+          import { defineConfig } from 'vite';
+          import react from '@vitejs/plugin-react';
+
+          export default defineConfig({
+            plugins: [react()],
+          });
+        </boltAction>
+
         <boltAction type="file" filePath="index.html">
           ...
         </boltAction>
