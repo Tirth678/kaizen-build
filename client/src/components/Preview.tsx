@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { Orb } from './ui/thinking-orbs';
 import type { BuildFile, BuildStatus, ProjectTemplate } from '../lib/types';
 import { startProject } from '../lib/webcontainer';
 import { useWebContainer } from '../hooks/webContainer';
@@ -75,9 +76,11 @@ export function Preview({
         </div>
       ) : loadingMessage ? (
         <div className="flex flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-4 text-center sm:px-6">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/25">
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          </span>
+          <Orb
+            state={generating ? 'reasoning' : status === 'running' ? 'working' : 'searching'}
+            size={48}
+            className="text-primary"
+          />
           <p className="max-w-sm text-sm leading-relaxed text-foreground/55">
             {loadingMessage}
           </p>

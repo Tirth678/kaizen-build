@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Sparkles,
   ArrowUp,
   RotateCcw,
   PanelLeft,
   PanelRight,
-  Zap,
   Eye,
   Code2,
   FolderTree,
-  Loader2,
 } from 'lucide-react';
 import { BuildEngine } from './lib/engine';
 import type { BuildFile, BuildStep, PlannedStep, ProjectTemplate } from './lib/types';
@@ -25,6 +22,7 @@ import { StepList } from './components/StepList';
 import { FileExplorer } from './components/FileExplorer';
 import { CodeViewer } from './components/CodeViewer';
 import { Preview } from './components/Preview';
+import { Orb } from './components/ui/thinking-orbs';
 import axios from 'axios';
 import { BACKEND_URL } from './config';
 import { parseXml } from './steps';
@@ -38,12 +36,12 @@ const SUGGESTIONS = [
 
 function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
   const box = size === 'md' ? 'h-12 w-12 rounded-2xl' : 'h-8 w-8 rounded-lg';
-  const icon = size === 'md' ? 'h-6 w-6' : 'h-4 w-4';
+  const letter = size === 'md' ? 'text-2xl' : 'text-sm';
   return (
     <div
-      className={`flex items-center justify-center bg-primary/10 ring-1 ring-primary/30 shadow-[0_0_32px_-8px_rgba(34,199,238,0.5)] ${box}`}
+      className={`flex items-center justify-center bg-primary/10 font-mono font-semibold text-primary ring-1 ring-primary/30 ${box} ${letter}`}
     >
-      <Zap className={`${icon} text-primary`} />
+      K
     </div>
   );
 }
@@ -65,9 +63,7 @@ function StatusPill({
     <span
       className={`inline-flex shrink-0 animate-fade-in items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${toneClass}`}
     >
-      {pulse && (
-        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-current" />
-      )}
+      {pulse && <Orb state="working" size={14} className="shrink-0" />}
       {children}
     </span>
   );
@@ -398,8 +394,12 @@ export default function App() {
       <div className="app-aurora app-grid app-landing relative flex flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-8 text-foreground sm:px-6 sm:py-12">
         <div className="w-full max-w-2xl">
           <div className="mb-8 text-center sm:mb-10">
-            <div className="animate-fade-in-up mb-5 flex justify-center sm:mb-6">
+            <div className="animate-fade-in-up mb-5 flex flex-col items-center gap-3 sm:mb-6">
               <Logo />
+              <div>
+                <p className="text-lg font-semibold tracking-tight">Koder</p>
+                <p className="mt-0.5 text-xs text-foreground/45">by FlinT Systems</p>
+              </div>
             </div>
             <h1
               className="animate-fade-in-up text-3xl font-semibold leading-tight tracking-tight sm:text-4xl md:text-[2.75rem]"
@@ -441,11 +441,7 @@ export default function App() {
                 disabled={!prompt.trim() || isSubmitting}
                 className="btn btn-primary shrink-0 px-4 py-2 text-sm"
               >
-                {isSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Sparkles className="h-4 w-4" />
-                )}
+                {isSubmitting && <Orb state="working" size={16} />}
                 Build
               </button>
             </div>
@@ -481,6 +477,11 @@ export default function App() {
     >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-foreground/10 bg-surface/90 px-3 backdrop-blur sm:gap-3 sm:px-4">
         <Logo size="sm" />
+        <div className="hidden leading-tight md:block">
+          <p className="text-xs font-semibold tracking-tight">Koder</p>
+          <p className="text-[10px] text-foreground/40">by FlinT Systems</p>
+        </div>
+        <div className="hidden h-5 w-px bg-foreground/10 md:block" aria-hidden />
         <p className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/55">
           {title || 'Building…'}
         </p>
@@ -507,7 +508,6 @@ export default function App() {
         className="shrink-0 border-b border-foreground/10 bg-background/80 px-3 py-2.5 backdrop-blur sm:px-4 sm:py-3"
       >
         <div className="field flex items-center gap-2 px-2.5 py-1.5 sm:gap-2.5 sm:px-3 sm:py-2">
-          <Sparkles className="h-4 w-4 shrink-0 text-primary" />
           <input
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
@@ -532,7 +532,7 @@ export default function App() {
             aria-label="Build"
           >
             {isSubmitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Orb state={status === 'done' ? 'working' : 'reasoning'} size={16} />
             ) : (
               <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
             )}

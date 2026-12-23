@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { BuildStep } from '../lib/types';
+import { Orb } from './ui/thinking-orbs';
 
 function StatusIcon({ status }: { status: BuildStep['status'] }) {
   if (status === 'done') {
@@ -13,7 +14,7 @@ function StatusIcon({ status }: { status: BuildStep['status'] }) {
   if (status === 'running') {
     return (
       <span className="flex h-4 w-4 items-center justify-center text-primary">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.5} />
+        <Orb state="working" size={14} />
       </span>
     );
   }
@@ -81,7 +82,7 @@ export function StepList({ steps, running }: { steps: BuildStep[]; running: bool
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4">
       {steps.length === 0 && (
         <div className="animate-fade-in flex flex-col items-center gap-2 px-4 py-8 text-center">
-          <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />
+          <Orb state="waiting" size={18} className="text-primary/70" />
           <p className="text-xs text-foreground/40">
             Your build steps will show up here
           </p>
@@ -94,7 +95,7 @@ export function StepList({ steps, running }: { steps: BuildStep[]; running: bool
       </div>
       {running && (
         <div className="mt-4 flex animate-fade-in items-center gap-2 pl-7 text-xs text-foreground/55">
-          <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />
+          <Orb state="working" size={14} className="text-primary" />
           working…
         </div>
       )}

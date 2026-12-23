@@ -1,6 +1,6 @@
 import type { BuildFile, BuildStatus, BuildStep, ProjectTemplate } from './types';
 
-const STORAGE_KEY = 'buildstream:session:v1';
+const STORAGE_KEY = 'koder:session:v1';
 const MAX_SESSION_LENGTH = 4_500_000;
 const TEMPLATES: ProjectTemplate[] = ['react', 'node', 'terminal'];
 const STATUSES: BuildStatus[] = ['idle', 'running', 'done'];
