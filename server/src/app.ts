@@ -1,7 +1,8 @@
 import { OpenRouter } from '@openrouter/sdk';
+import compression from 'compression';
 import dotenv from 'dotenv';
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSystemPrompt } from './prompts.js';
@@ -19,25 +20,65 @@ const toRegExp = (pattern: string) =>
       .join('.*')}$`,
   );
 
+const MAX_PROMPT_LENGTH = 4000;
+const MAX_CHAT_CONTEXT_LENGTH = 20_000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = Math.max(1, Number(process.env.RATE_LIMIT_MAX) || 20);
+
+const allowedOrigins = (process.env.FRONTEND_URL ?? '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+  .map((pattern) => (pattern.includes('*') ? toRegExp(pattern) : pattern));
+
+const isAllowedOrigin = (origin: string) =>
+  allowedOrigins.some((pattern) =>
+    typeof pattern === 'string' ? pattern === origin : pattern.test(origin),
+  );
+
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function rateLimit(req: Request, res: Response, next: NextFunction) {
+  const now = Date.now();
+  if (rateLimitBuckets.size > 10_000) {
+    for (const [key, bucket] of rateLimitBuckets) {
+      if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
+    }
+  }
+
+  const key = req.ip ?? 'unknown';
+  const current = rateLimitBuckets.get(key);
+  if (!current || current.resetAt <= now) {
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return next();
+  }
+  if (current.count >= RATE_LIMIT_MAX) {
+    res.setHeader('Retry-After', String(Math.ceil((current.resetAt - now) / 1000)));
+    return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+  }
+  current.count += 1;
+  return next();
+}
+
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+app.use(compression());
 app.use(express.json({ limit: '2mb' }));
 
 app.use((req: Request, res: Response, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cache-Control', 'no-store');
+
   const requestOrigin = req.get('origin');
   const normalizedOrigin = requestOrigin?.replace(/\/+$/, '');
-  const allowedOrigins = (process.env.FRONTEND_URL ?? '')
-    .split(',')
-    .map((origin) => origin.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
 
-  const allowed =
-    normalizedOrigin !== undefined &&
-    allowedOrigins.some((pattern) =>
-      pattern.includes('*') ? toRegExp(pattern).test(normalizedOrigin) : pattern === normalizedOrigin,
-    );
-
-  if (allowed && requestOrigin) {
-    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+  if (normalizedOrigin && isAllowedOrigin(normalizedOrigin)) {
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin!);
     res.vary('Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -52,9 +93,15 @@ app.get('/health', (_req: Request, res: Response) => {
   return res.json({ status: 'ok' });
 });
 
-const client = new OpenRouter({
-  apiKey: process.env.OPENROUTER_API_KEY,
-});
+let openRouterClient: OpenRouter | null = null;
+
+function getOpenRouterClient() {
+  if (!openRouterClient) {
+    openRouterClient = new OpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
+  }
+  return openRouterClient;
+}
+
 const model = process.env.OPENROUTER_MODEL ?? 'nvidia/nemotron-3.5-super-vl:free';
 const MAX_CONTINUATIONS = 3;
 const CONTINUATION_MAX_TOKENS = 8192;
@@ -84,7 +131,7 @@ async function generateText(
   input: string,
   maxOutputTokens: number,
 ): Promise<GeneratedText> {
-  const stream = await client.responses.send({
+  const stream = await getOpenRouterClient().responses.send({
     responsesRequest: {
       model,
       instructions,
@@ -178,9 +225,12 @@ const detectTemplate = (prompt: string) => {
   return 'react';
 };
 
-app.post('/template', async (req: Request, res: Response) => {
+app.post('/template', rateLimit, async (req: Request, res: Response) => {
   if (typeof req.body?.prompt !== 'string' || !req.body.prompt.trim()) {
     return res.status(400).json({ error: 'A prompt is required.' });
+  }
+  if (req.body.prompt.trim().length > MAX_PROMPT_LENGTH) {
+    return res.status(400).json({ error: `The prompt must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
   }
   if (!process.env.OPENROUTER_API_KEY) {
     return res.status(503).json({ error: 'OPENROUTER_API_KEY is not configured on the backend.' });
@@ -240,12 +290,15 @@ Return one complete project artifact in the required format, with no extra comme
   }
 });
 
-app.post('/edit', async (req: Request, res: Response) => {
+app.post('/edit', rateLimit, async (req: Request, res: Response) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   const template = req.body?.template;
   const files = req.body?.files;
 
   if (!text) return res.status(400).json({ error: 'A prompt is required.' });
+  if (text.length > MAX_PROMPT_LENGTH) {
+    return res.status(400).json({ error: `The prompt must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
+  }
   if (template !== 'react' && template !== 'node' && template !== 'terminal') {
     return res.status(400).json({ error: 'A valid project template is required.' });
   }
@@ -301,16 +354,22 @@ Return one complete <koderArtifact> containing only the files that need changes.
   }
 });
 
-app.post('/chat', async (req: Request, res: Response) => {
+app.post('/chat', rateLimit, async (req: Request, res: Response) => {
   if (typeof req.body?.text !== 'string' || !req.body.text.trim()) {
     return res.status(400).json({ error: 'Text is required.' });
   }
+  if (req.body.text.trim().length > MAX_PROMPT_LENGTH) {
+    return res.status(400).json({ error: `The prompt must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
+  }
+  if (!process.env.OPENROUTER_API_KEY) {
+    return res.status(503).json({ error: 'OPENROUTER_API_KEY is not configured on the backend.' });
+  }
 
   const text = req.body.text.trim();
-  const uiPrompt = typeof req.body.uiPrompt === 'string' ? req.body.uiPrompt : '';
+  const uiPrompt = typeof req.body.uiPrompt === 'string' ? req.body.uiPrompt.slice(0, MAX_CHAT_CONTEXT_LENGTH) : '';
 
   try {
-    const response = await client.responses.send({
+    const response = await getOpenRouterClient().responses.send({
       responsesRequest: {
         model,
         instructions: getSystemPrompt(),
@@ -325,6 +384,22 @@ app.post('/chat', async (req: Request, res: Response) => {
     return res.status(500).json({ error: 'Chat request failed.' });
   }
 })
+
+app.use((_req: Request, res: Response) => {
+  return res.status(404).json({ error: 'Not found.' });
+});
+
+app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) return next(error);
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? (error as { status?: unknown }).status
+      : undefined;
+  if (status === 400) return res.status(400).json({ error: 'Invalid JSON body.' });
+  if (status === 413) return res.status(413).json({ error: 'Request body is too large.' });
+  console.error('Unhandled request error:', error);
+  return res.status(500).json({ error: 'Something went wrong.' });
+});
 
 export default app;
 

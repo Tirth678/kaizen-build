@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
 import { Orb } from './ui/thinking-orbs';
 import type { BuildFile, BuildStatus, ProjectTemplate } from '../lib/types';
-import { startProject } from '../lib/webcontainer';
 import { useWebContainer } from '../hooks/webContainer';
+
+const MAX_LOG_LENGTH = 20_000;
 
 export function Preview({
   files,
@@ -18,7 +19,7 @@ export function Preview({
   generating: boolean;
   generationError: string;
 }) {
-  const { webcontainer, error: bootError } = useWebContainer();
+  const { webcontainer, error: bootError } = useWebContainer(status === 'done');
   const [url, setUrl] = useState('');
   const [log, setLog] = useState('');
   const [error, setError] = useState('');
@@ -30,12 +31,15 @@ export function Preview({
     setError('');
     setUrl('');
 
-    void startProject(
-      files,
-      template,
-      (chunk) => setLog((current) => current + chunk),
-      setUrl,
-    ).catch((startError: unknown) => {
+    void (async () => {
+      const { startProject } = await import('../lib/webcontainer');
+      await startProject(
+        files,
+        template,
+        (chunk) => setLog((current) => (current + chunk).slice(-MAX_LOG_LENGTH)),
+        setUrl,
+      );
+    })().catch((startError: unknown) => {
       setError(
         startError instanceof Error
           ? startError.message
@@ -75,7 +79,11 @@ export function Preview({
           <span>{alertMessage}</span>
         </div>
       ) : loadingMessage ? (
-        <div className="flex flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-4 text-center sm:px-6">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-4 text-center sm:px-6"
+        >
           <Orb
             state={generating ? 'reasoning' : status === 'running' ? 'working' : 'searching'}
             size={48}

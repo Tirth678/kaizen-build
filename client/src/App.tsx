@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { BuildEngine } from './lib/engine';
 import type { BuildFile, BuildStep, PlannedStep, ProjectTemplate } from './lib/types';
-import { updateProjectFiles } from './lib/webcontainer';
 import {
   clearSession,
   createSessionId,
@@ -24,7 +23,7 @@ import { CodeViewer } from './components/CodeViewer';
 import { Preview } from './components/Preview';
 import { Orb } from './components/ui/thinking-orbs';
 import axios from 'axios';
-import { BACKEND_URL } from './config';
+import { BACKEND_URL, MAX_PROMPT_LENGTH, MODEL_NAME } from './config';
 import { parseXml } from './steps';
 import { StepType } from './types/types';
 
@@ -116,7 +115,10 @@ export default function App() {
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
 
   useEffect(() => {
-    return () => engineRef.current?.cancel();
+    return () => {
+      engineRef.current?.cancel();
+      requestControllerRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -316,6 +318,7 @@ export default function App() {
           );
         }
 
+        const { updateProjectFiles } = await import('./lib/webcontainer');
         await updateProjectFiles(updates);
         const changedContent = new Map(
           updates.map(({ path, content }) => [path, content]),
@@ -352,7 +355,7 @@ export default function App() {
       const message = axios.isAxiosError<{ error?: string }>(error)
         ? error.response?.data?.error ??
           (error.request
-            ? 'Could not reach the template service. Start the backend on port 3000 or configure VITE_BACKEND_URL.'
+            ? 'Could not reach the Koder service. Check your connection and try again.'
             : error.message)
         : error instanceof Error
           ? error.message
@@ -427,6 +430,8 @@ export default function App() {
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={3}
+              maxLength={MAX_PROMPT_LENGTH}
+              aria-label="Describe the project you want to build"
               autoFocus
               enterKeyHint="send"
               placeholder="e.g. A booking page for a hair salon with time slots…"
@@ -434,7 +439,7 @@ export default function App() {
             />
             <div className="flex items-center justify-between gap-2 px-1 pb-1 sm:gap-3 sm:px-2">
               <p className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/40">
-                nvidia/nemotron-3.5-super-vl:free
+                {MODEL_NAME}
               </p>
               <button
                 type="submit"
@@ -511,6 +516,8 @@ export default function App() {
           <input
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            maxLength={MAX_PROMPT_LENGTH}
+            aria-label="Describe changes to the project"
             placeholder={
               isSubmitting
                 ? status === 'done'
