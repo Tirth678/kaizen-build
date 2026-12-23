@@ -80,14 +80,14 @@ export class BuildEngine {
     this.callbacks.onStep(this.steps);
     this.callbacks.onFiles(this.files);
 
-    let clock = 300;
-    const LINE_DELAY = 320;
-    const CHUNK_INTERVAL = 24;
+    let clock = 150;
+    const LINE_DELAY = 90;
+    const CHUNK_INTERVAL = 10;
 
     plan.forEach((planned) => {
       const stepId = planned.id;
       this.at(clock, () => this.setStepStatus(stepId, 'running'));
-      clock += 350;
+      clock += 180;
 
       planned.lines.forEach((line) => {
         this.at(clock, () => this.appendLine(stepId, line));
@@ -97,13 +97,13 @@ export class BuildEngine {
       if (planned.file) {
         const file = planned.file;
         this.at(clock, () => {
-          this.streamFile(file.path, file.content, 90, CHUNK_INTERVAL);
+          this.streamFile(file.path, file.content, 360, CHUNK_INTERVAL);
         });
-        clock += Math.ceil(file.content.length / 90) * CHUNK_INTERVAL + 300;
+        clock += Math.ceil(file.content.length / 360) * CHUNK_INTERVAL + 80;
       }
 
       this.at(clock, () => this.setStepStatus(stepId, 'done'));
-      clock += 250;
+      clock += 120;
     });
 
     this.at(clock, () => this.callbacks.onDone());

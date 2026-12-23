@@ -19,7 +19,9 @@ export function Preview({
   generating: boolean;
   generationError: string;
 }) {
-  const { webcontainer, error: bootError } = useWebContainer(status === 'done');
+  const shouldBoot =
+    status === 'done' || (status === 'running' && !generationError);
+  const { webcontainer, error: bootError } = useWebContainer(shouldBoot);
   const [url, setUrl] = useState('');
   const [log, setLog] = useState('');
   const [error, setError] = useState('');
