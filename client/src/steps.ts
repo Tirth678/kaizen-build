@@ -1,4 +1,5 @@
 import { Step, StepType } from './types/types';
+import type { BuildFile, BuildStep } from './lib/types';
 /*
  * Parse input XML and convert it into steps.
  * Eg: Input - 
@@ -86,3 +87,83 @@ export function parseXml(response: string): Step[] {
   
     return steps;
   }
+export interface PartialArtifact {
+  title: string;
+  steps: BuildStep[];
+  files: BuildFile[];
+  complete: boolean;
+}
+
+function languageForPath(path: string) {
+  return path.split('.').pop()?.toLowerCase() || 'text';
+}
+
+export function parsePartialArtifact(response: string): PartialArtifact | null {
+  const openMatch = /<koderArtifact\b([^>]*)>/.exec(response);
+  if (!openMatch) return null;
+
+  const artifactAttrs = openMatch[1];
+  const title = /title="([^"]*)"/.exec(artifactAttrs)?.[1] || 'Project Files';
+  const bodyStart = openMatch.index + openMatch[0].length;
+  const closeIndex = response.indexOf('</koderArtifact>', bodyStart);
+  const complete = closeIndex !== -1;
+  const body = response.slice(bodyStart, complete ? closeIndex : response.length);
+
+  const openings: Array<{ attrs: string; index: number; end: number }> = [];
+  const openRe = /<koderAction\b([^>]*)>/g;
+  let match: RegExpExecArray | null;
+  while ((match = openRe.exec(body)) !== null) {
+    openings.push({
+      attrs: match[1],
+      index: match.index,
+      end: match.index + match[0].length,
+    });
+  }
+
+  const steps: BuildStep[] = [
+    {
+      id: 'step-1',
+      title,
+      lines: [],
+      status: complete || openings.length > 0 ? 'done' : 'running',
+    },
+  ];
+  const files: BuildFile[] = [];
+
+  openings.forEach((opening, i) => {
+    const nextStart = openings[i + 1]?.index ?? body.length;
+    const close = body.indexOf('</koderAction>', opening.end);
+    const closed = close !== -1 && close <= nextStart;
+    const contentEnd = closed ? close : nextStart;
+    const rawCode = body.slice(opening.end, contentEnd);
+    const code = closed ? rawCode.trim() : rawCode.replace(/^\s*\n/, '');
+    const type = /type="([^"]*)"/.exec(opening.attrs)?.[1] ?? '';
+    const filePath = /filePath="([^"]*)"/.exec(opening.attrs)?.[1];
+    const id = `step-${i + 2}`;
+
+    if (type === 'file' && filePath) {
+      steps.push({
+        id,
+        title: `Create ${filePath}`,
+        lines: [],
+        status: closed ? 'done' : 'running',
+      });
+      files.push({
+        path: filePath,
+        language: languageForPath(filePath),
+        content: code,
+        totalLength: code.length,
+        done: closed,
+      });
+    } else if (type === 'shell') {
+      steps.push({
+        id,
+        title: 'Run command',
+        lines: code.split('\n').filter(Boolean),
+        status: closed ? 'done' : 'running',
+      });
+    }
+  });
+
+  return { title, steps, files, complete };
+}

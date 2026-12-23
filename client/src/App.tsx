@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp,
   RotateCcw,
@@ -8,8 +8,7 @@ import {
   Code2,
   FolderTree,
 } from 'lucide-react';
-import { BuildEngine } from './lib/engine';
-import type { BuildFile, BuildStep, PlannedStep, ProjectTemplate } from './lib/types';
+import type { BuildFile, BuildStep, ProjectTemplate } from './lib/types';
 import {
   clearSession,
   createSessionId,
@@ -22,9 +21,9 @@ import { FileExplorer } from './components/FileExplorer';
 import { CodeViewer } from './components/CodeViewer';
 import { Preview } from './components/Preview';
 import { Orb } from './components/ui/thinking-orbs';
-import axios from 'axios';
 import { BACKEND_URL, MAX_PROMPT_LENGTH, MODEL_NAME } from './config';
-import { parseXml } from './steps';
+import { parsePartialArtifact, parseXml } from './steps';
+import { streamRequest } from './lib/stream';
 import { StepType } from './types/types';
 
 const SUGGESTIONS = [
@@ -105,8 +104,9 @@ export default function App() {
   const [runCount, setRunCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestError, setRequestError] = useState('');
-  const engineRef = useRef<BuildEngine | null>(null);
   const requestControllerRef = useRef<AbortController | null>(null);
+  const contentRef = useRef('');
+  const partialTimerRef = useRef<number | null>(null);
   const sessionIdRef = useRef(initialSession?.id ?? createSessionId());
   const createdAtRef = useRef(initialSession?.createdAt ?? Date.now());
   const snapshotRef = useRef<CachedSession | null>(null);
@@ -116,7 +116,10 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      engineRef.current?.cancel();
+      if (partialTimerRef.current !== null) {
+        window.clearTimeout(partialTimerRef.current);
+        partialTimerRef.current = null;
+      }
       requestControllerRef.current?.abort();
     };
   }, []);
@@ -171,61 +174,14 @@ export default function App() {
     previousStatusRef.current = status;
   }, [status, activeView]);
 
-  const start = useCallback(
-    (value: string, response: string, template: ProjectTemplate) => {
-      const text = value.trim();
-      if (!text) return;
-      engineRef.current?.cancel();
-
-      const parsedSteps = parseXml(response);
-      if (parsedSteps.length === 0) {
-        setRequestError('The template service returned an invalid response.');
-        return;
-      }
-
-      const plan: PlannedStep[] = parsedSteps.map((step) => {
-        const code = step.code ?? '';
-        return {
-          id: `step-${step.id}`,
-          title: step.title,
-          lines: step.type === StepType.RunScript ? code.split('\n').filter(Boolean) : [],
-          ...(step.type === StepType.CreateFile && step.path
-            ? {
-                file: {
-                  path: step.path,
-                  language: step.path.split('.').pop()?.toLowerCase() ?? 'text',
-                  content: code,
-                },
-              }
-            : {}),
-        };
-      });
-
-      setTitle(parsedSteps[0].title || text);
-      setSteps([]);
-      setFiles([]);
-      setSelectedPath(null);
-      setProjectTemplate(template);
-      setActiveView('preview');
-      setMobileView('steps');
-      setStatus('running');
-
-      const engine = new BuildEngine({
-        onStep: setSteps,
-        onFiles: setFiles,
-        onDone: () => setStatus('done'),
-      });
-      engineRef.current = engine;
-      engine.run(plan);
-    },
-    [],
-  );
-
   const reset = () => {
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
-    engineRef.current?.cancel();
-    engineRef.current = null;
+    if (partialTimerRef.current !== null) {
+      window.clearTimeout(partialTimerRef.current);
+      partialTimerRef.current = null;
+    }
+    contentRef.current = '';
     snapshotRef.current = null;
     clearSession();
     sessionIdRef.current = createSessionId();
@@ -243,20 +199,125 @@ export default function App() {
     setRequestError('');
   };
 
+  const applyPartialContent = () => {
+    const parsed = parsePartialArtifact(contentRef.current);
+    if (!parsed) return;
+    if (parsed.title) setTitle(parsed.title);
+    setSteps(parsed.steps);
+    setFiles(parsed.files);
+  };
+
+  const schedulePartialContent = () => {
+    if (partialTimerRef.current !== null) return;
+    partialTimerRef.current = window.setTimeout(() => {
+      partialTimerRef.current = null;
+      applyPartialContent();
+    }, 100);
+  };
+
+  const clearPartialTimer = () => {
+    if (partialTimerRef.current !== null) {
+      window.clearTimeout(partialTimerRef.current);
+      partialTimerRef.current = null;
+    }
+  };
+
+  const applyFinalArtifact = (content: string, fallbackTitle: string) => {
+    const parsedSteps = parseXml(content);
+    if (parsedSteps.length === 0) {
+      throw new Error('The template service returned an invalid response.');
+    }
+
+    const finalSteps: BuildStep[] = parsedSteps.map((step) => ({
+      id: `step-${step.id}`,
+      title: step.title,
+      lines:
+        step.type === StepType.RunScript
+          ? (step.code ?? '').split('\n').filter(Boolean)
+          : [],
+      status: 'done',
+    }));
+
+    const finalFiles: BuildFile[] = parsedSteps.flatMap((step) =>
+      step.type === StepType.CreateFile && step.path
+        ? [
+            {
+              path: step.path,
+              language: step.path.split('.').pop()?.toLowerCase() || 'text',
+              content: step.code ?? '',
+              totalLength: (step.code ?? '').length,
+              done: true,
+            },
+          ]
+        : [],
+    );
+
+    setTitle(parsedSteps[0].title || fallbackTitle);
+    setSteps(finalSteps);
+    setFiles(finalFiles);
+  };
+
+  const applyFollowUpEdits = async (content: string) => {
+    const existingPaths = new Set(files.map((file) => file.path));
+    const protectedPaths = new Set([
+      'package.json',
+      'package-lock.json',
+      'pnpm-lock.yaml',
+      'yarn.lock',
+      'bun.lock',
+    ]);
+    const updates = parseXml(content)
+      .filter((step) => step.type === StepType.CreateFile && step.path)
+      .map((step) => ({
+        path: step.path!,
+        content: step.code ?? '',
+      }));
+
+    if (updates.length === 0) {
+      throw new Error('The edit service returned no file changes.');
+    }
+    const invalidPath = updates.find(
+      ({ path }) => !existingPaths.has(path) || protectedPaths.has(path),
+    );
+    if (invalidPath) {
+      throw new Error(
+        `Follow-up edits can only change existing source files: ${invalidPath.path}`,
+      );
+    }
+
+    const { updateProjectFiles } = await import('./lib/webcontainer');
+    await updateProjectFiles(updates);
+    const changedContent = new Map(updates.map(({ path, content: value }) => [path, value]));
+    setFiles((currentFiles) =>
+      currentFiles.map((file) => {
+        const value = changedContent.get(file.path);
+        return value === undefined
+          ? file
+          : { ...file, content: value, totalLength: value.length, done: true };
+      }),
+    );
+    setSteps((currentSteps) => [
+      ...currentSteps,
+      ...updates.map(({ path }, index) => ({
+        id: `edit-${Date.now()}-${index}`,
+        title: `Updated ${path}`,
+        lines: [],
+        status: 'done' as const,
+      })),
+    ]);
+    setPrompt('');
+  };
+
   const submitPrompt = async (value: string) => {
     const text = value.trim();
     const isFollowUp = status === 'done' && files.length > 0;
-    if (
-      !text ||
-      (status === 'running' && !requestError) ||
-      isSubmitting
-    ) {
+    if (!text || (status === 'running' && !requestError) || isSubmitting) {
       return;
     }
 
     if (!isFollowUp) {
-      engineRef.current?.cancel();
-      engineRef.current = null;
+      clearPartialTimer();
+      contentRef.current = '';
       sessionIdRef.current = createSessionId();
       createdAtRef.current = Date.now();
       setTitle(text);
@@ -275,89 +336,56 @@ export default function App() {
     const controller = new AbortController();
     requestControllerRef.current = controller;
     try {
-      const response = await axios.post<{ content?: unknown; template?: unknown }>(
-        `${BACKEND_URL}${isFollowUp ? 'edit' : 'template'}`,
-        isFollowUp
-          ? {
-              text,
-              template: projectTemplate,
-              files: files.map(({ path, content }) => ({ path, content })),
-            }
-          : { prompt: text },
-        { signal: controller.signal },
-      );
-      if (typeof response.data.content !== 'string') {
-        throw new Error('The template service returned no project content.');
-      }
-
       if (isFollowUp) {
-        const existingPaths = new Set(files.map((file) => file.path));
-        const protectedPaths = new Set([
-          'package.json',
-          'package-lock.json',
-          'pnpm-lock.yaml',
-          'yarn.lock',
-          'bun.lock',
-        ]);
-        const updates = parseXml(response.data.content)
-          .filter((step) => step.type === StepType.CreateFile && step.path)
-          .map((step) => ({
-            path: step.path!,
-            content: step.code ?? '',
-          }));
-
-        if (updates.length === 0) {
-          throw new Error('The edit service returned no file changes.');
-        }
-        const invalidPath = updates.find(
-          ({ path }) => !existingPaths.has(path) || protectedPaths.has(path),
+        let editContent = '';
+        await streamRequest(
+          `${BACKEND_URL}edit`,
+          {
+            text,
+            template: projectTemplate,
+            files: files.map(({ path, content: fileContent }) => ({
+              path,
+              content: fileContent,
+            })),
+          },
+          controller.signal,
+          {
+            onDelta: (chunk) => {
+              editContent += chunk;
+            },
+            onDone: (content) => {
+              editContent = content;
+            },
+          },
         );
-        if (invalidPath) {
-          throw new Error(
-            `Follow-up edits can only change existing source files: ${invalidPath.path}`,
-          );
-        }
-
-        const { updateProjectFiles } = await import('./lib/webcontainer');
-        await updateProjectFiles(updates);
-        const changedContent = new Map(
-          updates.map(({ path, content }) => [path, content]),
-        );
-        setFiles((currentFiles) =>
-          currentFiles.map((file) => {
-            const content = changedContent.get(file.path);
-            return content === undefined
-              ? file
-              : { ...file, content, totalLength: content.length, done: true };
-          }),
-        );
-        setSteps((currentSteps) => [
-          ...currentSteps,
-          ...updates.map(({ path }, index) => ({
-            id: `edit-${Date.now()}-${index}`,
-            title: `Updated ${path}`,
-            lines: [],
-            status: 'done' as const,
-          })),
-        ]);
-        setPrompt('');
+        await applyFollowUpEdits(editContent);
         return;
       }
 
-      const template = response.data.template;
-      if (template !== 'react' && template !== 'node' && template !== 'terminal') {
-        throw new Error('The template service returned an unsupported project type.');
-      }
-      start(text, response.data.content, template);
-      setPrompt('');
+      await streamRequest(
+        `${BACKEND_URL}template`,
+        { prompt: text },
+        controller.signal,
+        {
+          onTemplate: (template) => setProjectTemplate(template),
+          onDelta: (chunk) => {
+            contentRef.current += chunk;
+            schedulePartialContent();
+          },
+          onDone: (content) => {
+            clearPartialTimer();
+            contentRef.current = content;
+            applyFinalArtifact(content, text);
+            setStatus('done');
+            setPrompt('');
+          },
+        },
+      );
     } catch (error) {
-      if (axios.isCancel(error)) return;
-      const message = axios.isAxiosError<{ error?: string }>(error)
-        ? error.response?.data?.error ??
-          (error.request
-            ? 'Could not reach the Koder service. Check your connection and try again.'
-            : error.message)
-        : error instanceof Error
+      clearPartialTimer();
+      if ((error as { name?: string } | null)?.name === 'AbortError') return;
+      const message =
+        error instanceof Error
           ? error.message
           : 'Unable to reach the template service.';
       setRequestError(message);

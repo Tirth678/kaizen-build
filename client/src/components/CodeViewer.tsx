@@ -208,7 +208,7 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
           </span>
         </div>
         <div className="ml-2 flex shrink-0 items-center gap-2.5 sm:ml-4 sm:gap-3">
-          {!file.done && (
+          {!file.done && file.totalLength > file.content.length && (
             <span className="font-mono text-[11px] font-medium" style={{ color: COLORS.keyword }}>
               {pct}%
             </span>

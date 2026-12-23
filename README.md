@@ -127,6 +127,7 @@ bunx tsc --noEmit
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | Yes | OpenRouter API key. Never expose this to the client. |
 | `OPENROUTER_MODEL` | No | Model ID. Defaults to `nvidia/nemotron-3.5-super-vl:free`. |
+| `OPENROUTER_REASONING_EFFORT` | No | Reasoning effort (`minimal`, `low`, `medium`, `high`). Lower values reduce time to first output. |
 | `FRONTEND_URL` | Production | Comma-separated allowed CORS origins. Supports `*` wildcards, e.g. `https://client-three-mu-71.vercel.app,https://client-*-tirth678s-projects.vercel.app`. |
 | `RATE_LIMIT_MAX` | No | Maximum requests per IP per 60-second window. Defaults to `20`. |
 | `PORT` | No | Local server port. Defaults to `3000`. |
