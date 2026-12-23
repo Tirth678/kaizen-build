@@ -29,7 +29,4 @@ export default defineConfig({
   preview: {
     headers: isolationHeaders,
   },
-  optimizeDeps: {
-    exclude: ['lucide-react'],
-  },
 });

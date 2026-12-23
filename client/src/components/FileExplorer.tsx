@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react';
 import type { BuildFile } from '../lib/types';
 
 interface TreeNode {
@@ -27,9 +28,6 @@ function buildTree(files: BuildFile[]): TreeNode {
   return root;
 }
 
-const folderIcon = '▸';
-const openIcon = '▾';
-
 function Node({
   node,
   depth,
@@ -54,29 +52,43 @@ function Node({
       {node.name && (
         <button
           onClick={() => (isFolder ? toggle(node.path) : node.file && onSelect(node.file))}
-          className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[13px] transition-colors ${
+          className={`group flex w-full animate-fade-in items-center gap-1.5 rounded-lg py-1.5 pr-2 text-left text-[13px] transition-colors duration-150 ${
             active
               ? 'bg-primary/10 text-primary'
               : 'text-foreground/65 hover:bg-foreground/5 hover:text-foreground'
           }`}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
         >
-          <span className="w-3 shrink-0 text-[10px] text-foreground/50">
-            {isFolder ? (open ? openIcon : folderIcon) : ''}
+          <span className="flex w-3.5 shrink-0 items-center justify-center text-foreground/40">
+            {isFolder && (
+              <ChevronRight
+                className={`h-3 w-3 transition-transform duration-200 ${
+                  open ? 'rotate-90' : ''
+                }`}
+                strokeWidth={2.5}
+              />
+            )}
           </span>
           {isFolder ? (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={open ? 'text-primary' : 'text-foreground/50'}>
-              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
-            </svg>
+            open ? (
+              <FolderOpen
+                className={`h-3.5 w-3.5 shrink-0 transition-colors ${
+                  active ? 'text-primary' : 'text-primary/70'
+                }`}
+              />
+            ) : (
+              <Folder className="h-3.5 w-3.5 shrink-0 text-foreground/45" />
+            )
           ) : (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={active ? 'text-primary' : 'text-foreground/50'}>
-              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-              <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-            </svg>
+            <FileText
+              className={`h-3.5 w-3.5 shrink-0 transition-colors ${
+                active ? 'text-primary' : 'text-foreground/40 group-hover:text-foreground/60'
+              }`}
+            />
           )}
           <span className="truncate">{node.name}</span>
           {node.file && !node.file.done && (
-            <span className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
+            <span className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse-soft rounded-full bg-primary" />
           )}
         </button>
       )}
@@ -145,7 +157,7 @@ export function FileExplorer({
   return (
     <div className="py-2">
       {files.length === 0 ? (
-        <p className="px-3 py-6 text-center text-xs text-foreground/40">
+        <p className="animate-fade-in px-3 py-6 text-center text-xs text-foreground/40">
           Generated files will appear here
         </p>
       ) : (

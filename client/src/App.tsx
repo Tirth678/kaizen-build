@@ -8,10 +8,19 @@ import {
   Zap,
   Eye,
   Code2,
+  FolderTree,
+  Loader2,
 } from 'lucide-react';
 import { BuildEngine } from './lib/engine';
 import type { BuildFile, BuildStep, PlannedStep, ProjectTemplate } from './lib/types';
 import { updateProjectFiles } from './lib/webcontainer';
+import {
+  clearSession,
+  createSessionId,
+  loadSession,
+  saveSession,
+  type CachedSession,
+} from './lib/session';
 import { StepList } from './components/StepList';
 import { FileExplorer } from './components/FileExplorer';
 import { CodeViewer } from './components/CodeViewer';
@@ -27,25 +36,123 @@ const SUGGESTIONS = [
   'A team member directory with avatars and roles',
 ];
 
+function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
+  const box = size === 'md' ? 'h-12 w-12 rounded-2xl' : 'h-8 w-8 rounded-lg';
+  const icon = size === 'md' ? 'h-6 w-6' : 'h-4 w-4';
+  return (
+    <div
+      className={`flex items-center justify-center bg-primary/10 ring-1 ring-primary/30 shadow-[0_0_32px_-8px_rgba(34,199,238,0.5)] ${box}`}
+    >
+      <Zap className={`${icon} text-primary`} />
+    </div>
+  );
+}
+
+function StatusPill({
+  tone = 'primary',
+  pulse = false,
+  children,
+}: {
+  tone?: 'primary' | 'accent';
+  pulse?: boolean;
+  children: React.ReactNode;
+}) {
+  const toneClass =
+    tone === 'accent'
+      ? 'bg-accent/10 text-accent ring-accent/30'
+      : 'bg-primary/10 text-primary ring-primary/30';
+  return (
+    <span
+      className={`inline-flex animate-fade-in items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${toneClass}`}
+    >
+      {pulse && (
+        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-current" />
+      )}
+      {children}
+    </span>
+  );
+}
+
+function getRestorableSession(): CachedSession | null {
+  const session = loadSession();
+  if (!session) return null;
+  if (session.status === 'idle') return null;
+  if (session.status === 'running') {
+    const complete = session.files.length > 0 && session.files.every((file) => file.done);
+    if (!complete) return null;
+    return { ...session, status: 'done' };
+  }
+  if (session.files.length === 0) return null;
+  return session;
+}
+
 export default function App() {
-  const [prompt, setPrompt] = useState('');
-  const [steps, setSteps] = useState<BuildStep[]>([]);
-  const [files, setFiles] = useState<BuildFile[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [status, setStatus] = useState<'idle' | 'running' | 'done'>('idle');
-  const [projectTemplate, setProjectTemplate] = useState<ProjectTemplate>('react');
-  const [activeView, setActiveView] = useState<'preview' | 'code'>('preview');
-  const [title, setTitle] = useState('');
+  const [initialSession] = useState<CachedSession | null>(getRestorableSession);
+  const [prompt, setPrompt] = useState(initialSession?.prompt ?? '');
+  const [steps, setSteps] = useState<BuildStep[]>(initialSession?.steps ?? []);
+  const [files, setFiles] = useState<BuildFile[]>(initialSession?.files ?? []);
+  const [selectedPath, setSelectedPath] = useState<string | null>(
+    initialSession?.selectedPath ?? null,
+  );
+  const [status, setStatus] = useState<'idle' | 'running' | 'done'>(
+    initialSession?.status ?? 'idle',
+  );
+  const [projectTemplate, setProjectTemplate] = useState<ProjectTemplate>(
+    initialSession?.projectTemplate ?? 'react',
+  );
+  const [activeView, setActiveView] = useState<'preview' | 'code'>(
+    initialSession?.activeView ?? 'preview',
+  );
+  const [title, setTitle] = useState(initialSession?.title ?? '');
   const [runCount, setRunCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestError, setRequestError] = useState('');
   const engineRef = useRef<BuildEngine | null>(null);
   const requestControllerRef = useRef<AbortController | null>(null);
+  const sessionIdRef = useRef(initialSession?.id ?? createSessionId());
+  const createdAtRef = useRef(initialSession?.createdAt ?? Date.now());
+  const snapshotRef = useRef<CachedSession | null>(null);
 
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
 
   useEffect(() => {
     return () => engineRef.current?.cancel();
+  }, []);
+
+  useEffect(() => {
+    if (!initialSession) clearSession();
+  }, [initialSession]);
+
+  useEffect(() => {
+    if (status === 'idle') {
+      snapshotRef.current = null;
+      return;
+    }
+    snapshotRef.current = {
+      id: sessionIdRef.current,
+      title,
+      prompt,
+      projectTemplate,
+      status,
+      steps,
+      files,
+      selectedPath,
+      activeView,
+      createdAt: createdAtRef.current,
+      updatedAt: Date.now(),
+    };
+    const timeout = window.setTimeout(() => {
+      if (snapshotRef.current) saveSession(snapshotRef.current);
+    }, 400);
+    return () => window.clearTimeout(timeout);
+  }, [status, title, prompt, projectTemplate, steps, files, selectedPath, activeView]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (snapshotRef.current) saveSession(snapshotRef.current);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
   }, []);
 
   useEffect(() => {
@@ -109,6 +216,10 @@ export default function App() {
     requestControllerRef.current = null;
     engineRef.current?.cancel();
     engineRef.current = null;
+    snapshotRef.current = null;
+    clearSession();
+    sessionIdRef.current = createSessionId();
+    createdAtRef.current = Date.now();
     setSteps([]);
     setFiles([]);
     setSelectedPath(null);
@@ -135,6 +246,8 @@ export default function App() {
     if (!isFollowUp) {
       engineRef.current?.cancel();
       engineRef.current = null;
+      sessionIdRef.current = createSessionId();
+      createdAtRef.current = Date.now();
       setTitle(text);
       setSteps([]);
       setFiles([]);
@@ -248,7 +361,6 @@ export default function App() {
     void submitPrompt(prompt);
   };
 
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -257,19 +369,27 @@ export default function App() {
   };
 
   const hasRun = status !== 'idle';
+  const busy = isSubmitting || (status === 'running' && !requestError);
 
   if (!hasRun) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-foreground">
+      <div className="app-aurora app-grid relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background px-6 py-12 text-foreground">
         <div className="w-full max-w-2xl">
           <div className="mb-10 text-center">
-            <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-surface ring-1 ring-primary/30">
-              <div className="font-semibold text-primary">Koder</div>
+            <div className="animate-fade-in-up mb-6 flex justify-center">
+              <Logo />
             </div>
-            <h1 className="text-4xl font-semibold tracking-tight">
-              Describe it. Watch it build.
+            <h1
+              className="animate-fade-in-up text-4xl font-semibold tracking-tight sm:text-[2.75rem] sm:leading-tight"
+              style={{ animationDelay: '70ms' }}
+            >
+              Describe it.{' '}
+              <span className="text-primary">Watch it build.</span>
             </h1>
-            <p className="mt-3 text-[15px] leading-relaxed text-foreground/60">
+            <p
+              className="animate-fade-in-up mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-foreground/55"
+              style={{ animationDelay: '130ms' }}
+            >
               Write a prompt and press Enter. Steps stream on the left while
               your files are written line by line on the right.
             </p>
@@ -277,7 +397,8 @@ export default function App() {
 
           <form
             onSubmit={handleSubmit}
-            className="group rounded-2xl border border-foreground/10 bg-surface/70 p-2 shadow-2xl shadow-black/40 transition-colors focus-within:border-primary/50"
+            className="animate-fade-in-up group rounded-2xl border border-foreground/10 bg-surface/80 p-2 shadow-2xl shadow-black/50 backdrop-blur-sm transition-[border-color,box-shadow] duration-200 focus-within:border-primary/50 focus-within:shadow-[0_0_0_4px_rgba(34,199,238,0.08),0_24px_60px_-24px_rgba(0,0,0,0.8)]"
+            style={{ animationDelay: '190ms' }}
           >
             <textarea
               value={prompt}
@@ -288,31 +409,36 @@ export default function App() {
               placeholder="e.g. A booking page for a hair salon with time slots…"
               className="w-full resize-none bg-transparent px-4 py-3 text-[15px] leading-relaxed text-foreground placeholder:text-foreground/35 focus:outline-none"
             />
-            <div className="flex items-center justify-between px-2 pb-1">
-              <p className="text-xs text-foreground/45">nvidia/nemotron-3.5-super-vl:free</p>
+            <div className="flex items-center justify-between gap-3 px-2 pb-1">
+              <p className="truncate font-mono text-[11px] text-foreground/40">
+                nvidia/nemotron-3.5-super-vl:free
+              </p>
               <button
                 type="submit"
                 disabled={!prompt.trim() || isSubmitting}
-                className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-background transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
+                className="btn btn-primary px-4 py-2 text-sm"
               >
-                <Sparkles className="h-4 w-4" />
+                {isSubmitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
                 Build
               </button>
             </div>
             {requestError && (
-              <p role="alert" className="px-4 pb-2 text-sm text-accent">
+              <p role="alert" className="animate-fade-in px-4 pb-2 text-sm text-accent">
                 {requestError}
               </p>
             )}
           </form>
 
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <div
+            className="animate-fade-in-up mt-6 flex flex-wrap justify-center gap-2"
+            style={{ animationDelay: '250ms' }}
+          >
             {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                onClick={() => setPrompt(s)}
-                className="rounded-full border border-foreground/10 px-3.5 py-1.5 text-xs text-foreground/60 transition-colors hover:border-primary/40 hover:text-primary"
-              >
+              <button key={s} onClick={() => setPrompt(s)} className="chip">
                 {s}
               </button>
             ))}
@@ -327,46 +453,33 @@ export default function App() {
       key={runCount}
       className="flex h-screen flex-col bg-background text-foreground"
     >
-      <header className="flex items-center gap-3 border-b border-foreground/10 bg-surface px-4 py-2.5">
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 ring-1 ring-primary/30">
-          <Zap className="h-4 w-4 text-primary" />
-        </div>
-          <p className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/55">
-            {title || 'Building…'}
-          </p>
-        {requestError && (
-          <span className="rounded-full bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent ring-1 ring-accent/30">
-            Failed
-          </span>
-        )}
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-foreground/10 bg-surface/90 px-3 backdrop-blur sm:px-4">
+        <Logo size="sm" />
+        <p className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/55">
+          {title || 'Building…'}
+        </p>
+        {requestError && <StatusPill tone="accent">Failed</StatusPill>}
         {isSubmitting && status === 'done' && (
-          <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-            Updating
-          </span>
+          <StatusPill pulse>Updating</StatusPill>
         )}
         {status === 'running' && !requestError && (
-          <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-            {isSubmitting ? 'Generating' : 'Building'}
-          </span>
+          <StatusPill pulse>{isSubmitting ? 'Generating' : 'Building'}</StatusPill>
         )}
-        {status === 'done' && !isSubmitting && (
-          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-primary/30">
-            Complete
-          </span>
-        )}
+        {status === 'done' && !isSubmitting && <StatusPill>Complete</StatusPill>}
         <button
           onClick={reset}
-          className="flex items-center gap-1.5 rounded-lg border border-foreground/10 px-3 py-1.5 text-xs text-foreground/65 transition-colors hover:border-foreground/20 hover:text-foreground"
+          className="btn btn-ghost h-8 rounded-lg px-2.5 text-xs"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           New build
         </button>
       </header>
 
-      <form onSubmit={handleSubmit} className="border-b border-foreground/10 bg-background px-4 py-2.5">
-        <div className="flex items-center gap-2 rounded-xl border border-foreground/10 bg-surface px-3 py-2 transition-colors focus-within:border-primary/50">
+      <form
+        onSubmit={handleSubmit}
+        className="shrink-0 border-b border-foreground/10 bg-background/80 px-4 py-3 backdrop-blur"
+      >
+        <div className="field flex items-center gap-2.5 px-3 py-2">
           <Sparkles className="h-4 w-4 shrink-0 text-primary" />
           <input
             value={prompt}
@@ -380,55 +493,52 @@ export default function App() {
                   ? 'Wait for the build to finish…'
                   : 'Describe another change and press Enter…'
             }
-            disabled={isSubmitting || (status === 'running' && !requestError)}
+            disabled={busy}
             className="w-full bg-transparent text-sm text-foreground placeholder:text-foreground/35 focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"
-            disabled={
-              !prompt.trim() ||
-              isSubmitting ||
-              (status === 'running' && !requestError)
-            }
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-background transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
+            disabled={!prompt.trim() || busy}
+            className="btn btn-primary h-8 w-8 shrink-0 rounded-lg p-0"
             aria-label="Build"
           >
-            <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
+            {isSubmitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
+            )}
           </button>
         </div>
         {requestError && (
-          <p role="alert" className="px-1 pt-2 text-sm text-accent">
+          <p role="alert" className="animate-fade-in px-1 pt-2 text-sm text-accent">
             {requestError}
           </p>
         )}
       </form>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[320px] shrink-0 flex-col border-r border-foreground/10 bg-surface">
-          <div className="flex items-center gap-2 border-b border-foreground/10 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-foreground/50">
+        <aside className="flex w-[320px] shrink-0 flex-col border-r border-foreground/10 bg-surface/60">
+          <div className="panel-header">
             <PanelLeft className="h-3.5 w-3.5" />
             Build steps
           </div>
-          <StepList
-            steps={steps}
-            running={status === 'running' && !requestError}
-          />
+          <StepList steps={steps} running={status === 'running' && !requestError} />
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-foreground/10 bg-surface px-4 py-2">
-            <PanelRight className="h-3.5 w-3.5 text-foreground/50" />
-            <div className="flex items-center gap-1" role="tablist" aria-label="Project view">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-foreground/10 bg-surface/90 px-4">
+            <PanelRight className="h-3.5 w-3.5 text-foreground/40" />
+            <div
+              className="flex items-center gap-1 rounded-lg bg-foreground/5 p-0.5"
+              role="tablist"
+              aria-label="Project view"
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeView === 'preview'}
                 onClick={() => setActiveView('preview')}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  activeView === 'preview'
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-foreground/50 hover:text-foreground'
-                }`}
+                className={`tab ${activeView === 'preview' ? 'tab-active' : 'tab-idle'}`}
               >
                 <Eye className="h-3.5 w-3.5" />
                 Preview
@@ -438,18 +548,14 @@ export default function App() {
                 role="tab"
                 aria-selected={activeView === 'code'}
                 onClick={() => setActiveView('code')}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  activeView === 'code'
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-foreground/50 hover:text-foreground'
-                }`}
+                className={`tab ${activeView === 'code' ? 'tab-active' : 'tab-idle'}`}
               >
                 <Code2 className="h-3.5 w-3.5" />
                 Code
               </button>
             </div>
           </div>
-          <div className="min-h-0 flex-1">
+          <div key={activeView} className="min-h-0 flex-1 animate-fade-in">
             {activeView === 'preview' ? (
               <Preview
                 files={files}
@@ -464,11 +570,9 @@ export default function App() {
           </div>
         </section>
 
-        <aside className="flex w-[280px] shrink-0 flex-col border-l border-foreground/10 bg-surface">
-          <div className="flex items-center gap-2 border-b border-foreground/10 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-foreground/50">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
-            </svg>
+        <aside className="flex w-[280px] shrink-0 flex-col border-l border-foreground/10 bg-surface/60">
+          <div className="panel-header">
+            <FolderTree className="h-3.5 w-3.5" />
             Explorer
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -479,7 +583,7 @@ export default function App() {
             />
           </div>
           {files.length > 0 && (
-            <div className="border-t border-foreground/10 px-4 py-2 text-[11px] text-foreground/40">
+            <div className="animate-fade-in border-t border-foreground/10 px-4 py-2.5 text-[11px] text-foreground/40">
               {files.filter((f) => f.done).length}/{files.length} files written
             </div>
           )}

@@ -1,6 +1,6 @@
-import { MODIFICATIONS_TAG_NAME, WORK_DIR } from './constants';
-import { allowedHTMLElements } from './markdown';
-import { stripIndents } from './stripindent';
+import { MODIFICATIONS_TAG_NAME, WORK_DIR } from './constants.js';
+import { allowedHTMLElements } from './markdown.js';
+import { stripIndents } from './stripindent.js';
 
 export const getSystemPrompt = (cwd: string = WORK_DIR) => `
 You are Koder, an expert AI assistant and exceptional senior software developer with vast knowledge across multiple programming languages, frameworks, and best practices.

@@ -4,26 +4,44 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getSystemPrompt } from './prompts';
-import { MAX_TOKENS } from './constants';
+import { getSystemPrompt } from './prompts.js';
+import { MAX_TOKENS } from './constants.js';
 
-dotenv.config({ path: resolve(fileURLToPath(new URL('../.env', import.meta.url))) });
+if (process.env.VERCEL !== '1') {
+  dotenv.config({ path: resolve(fileURLToPath(new URL('../.env', import.meta.url))) });
+}
+
+const toRegExp = (pattern: string) =>
+  new RegExp(
+    `^${pattern
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*')}$`,
+  );
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
 app.use((req: Request, res: Response, next) => {
   const requestOrigin = req.get('origin');
+  const normalizedOrigin = requestOrigin?.replace(/\/+$/, '');
   const allowedOrigins = (process.env.FRONTEND_URL ?? '')
     .split(',')
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
-  if (requestOrigin && allowedOrigins.includes(requestOrigin.replace(/\/+$/, ''))) {
+  const allowed =
+    normalizedOrigin !== undefined &&
+    allowedOrigins.some((pattern) =>
+      pattern.includes('*') ? toRegExp(pattern).test(normalizedOrigin) : pattern === normalizedOrigin,
+    );
+
+  if (allowed && requestOrigin) {
     res.setHeader('Access-Control-Allow-Origin', requestOrigin);
     res.vary('Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '86400');
   }
 
   if (req.method === 'OPTIONS') return res.sendStatus(204);

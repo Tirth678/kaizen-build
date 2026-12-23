@@ -9,28 +9,172 @@
   --color-primary: #22c7ee;
   --color-accent: #ff8a78;
   --color-foreground: #e7f7fb;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 300ms;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
+@layer base {
+  html {
+    background: var(--color-background);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(34, 199, 238, 0.28);
+    color: #f4fdff;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(34, 199, 238, 0.55);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  input,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
-html {
-  background: var(--color-background);
-}
+@layer components {
+  .app-aurora {
+    position: relative;
+    isolation: isolate;
+  }
 
-body {
-  background: var(--color-background);
-  color: var(--color-foreground);
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
+  .app-aurora::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60% 50% at 50% 0%, rgba(34, 199, 238, 0.14), transparent 70%),
+      radial-gradient(40% 35% at 85% 15%, rgba(255, 138, 120, 0.08), transparent 70%),
+      radial-gradient(50% 40% at 10% 85%, rgba(34, 199, 238, 0.06), transparent 70%);
+  }
+
+  .app-grid::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.35;
+    background-image:
+      linear-gradient(rgba(231, 247, 251, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(231, 247, 251, 0.05) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black, transparent 75%);
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black, transparent 75%);
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium;
+    transition:
+      color var(--dur-base) var(--ease-out),
+      background-color var(--dur-base) var(--ease-out),
+      border-color var(--dur-base) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out),
+      filter var(--dur-base) var(--ease-out);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-40;
+  }
+
+  .btn-primary {
+    @apply bg-primary text-background;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 8px 24px -12px rgba(34, 199, 238, 0.6);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 10px 28px -10px rgba(34, 199, 238, 0.75);
+  }
+
+  .btn-ghost {
+    @apply border border-foreground/10 text-foreground/70;
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    @apply border-foreground/20 bg-foreground/5 text-foreground;
+  }
+
+  .chip {
+    @apply rounded-full border border-foreground/10 bg-surface/40 px-3.5 py-1.5 text-xs text-foreground/60;
+    transition:
+      color var(--dur-base) var(--ease-out),
+      background-color var(--dur-base) var(--ease-out),
+      border-color var(--dur-base) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+
+  .chip:hover {
+    @apply border-primary/40 bg-primary/5 text-primary;
+  }
+
+  .chip:active {
+    transform: scale(0.97);
+  }
+
+  .panel-header {
+    @apply flex h-11 shrink-0 items-center gap-2 border-b border-foreground/10 px-4 text-[11px] font-medium uppercase tracking-[0.14em] text-foreground/45;
+  }
+
+  .tab {
+    @apply relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium;
+    transition:
+      color var(--dur-base) var(--ease-out),
+      background-color var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
+  }
+
+  .tab-active {
+    @apply bg-primary/10 text-primary;
+    box-shadow: inset 0 0 0 1px rgba(34, 199, 238, 0.22);
+  }
+
+  .tab-idle {
+    @apply text-foreground/50;
+  }
+
+  .tab-idle:hover {
+    @apply bg-foreground/5 text-foreground/80;
+  }
+
+  .field {
+    @apply rounded-xl border border-foreground/10 bg-surface;
+    transition:
+      border-color var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
+  }
+
+  .field:focus-within {
+    @apply border-primary/50;
+    box-shadow: 0 0 0 3px rgba(34, 199, 238, 0.08);
+  }
 }
 
 ::-webkit-scrollbar {
@@ -49,4 +193,15 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(231, 247, 251, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
