@@ -104,6 +104,7 @@ export default function App() {
   const [runCount, setRunCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestError, setRequestError] = useState('');
+  const [streamedChars, setStreamedChars] = useState(0);
   const requestControllerRef = useRef<AbortController | null>(null);
   const contentRef = useRef('');
   const partialTimerRef = useRef<number | null>(null);
@@ -197,6 +198,7 @@ export default function App() {
     setStatus('idle');
     setIsSubmitting(false);
     setRequestError('');
+    setStreamedChars(0);
   };
 
   const applyPartialContent = () => {
@@ -205,6 +207,7 @@ export default function App() {
     if (parsed.title) setTitle(parsed.title);
     setSteps(parsed.steps);
     setFiles(parsed.files);
+    setStreamedChars(contentRef.current.length);
   };
 
   const schedulePartialContent = () => {
@@ -328,6 +331,7 @@ export default function App() {
       setActiveView('preview');
       setMobileView('steps');
       setStatus('running');
+      setStreamedChars(0);
       setRunCount((count) => count + 1);
     }
     setIsSubmitting(true);
@@ -475,7 +479,7 @@ export default function App() {
                 className="btn btn-primary shrink-0 px-4 py-2 text-sm"
               >
                 {isSubmitting && <Orb state="working" size={16} />}
-                Build
+                {isSubmitting ? 'Building' : 'Build'}
               </button>
             </div>
             {requestError && (
@@ -535,6 +539,12 @@ export default function App() {
           <span className="hidden sm:inline">New build</span>
         </button>
       </header>
+
+      {busy && (
+        <div className="h-0.5 shrink-0 overflow-hidden bg-foreground/5" aria-hidden>
+          <div className="h-full w-1/3 animate-progress rounded-full bg-gradient-to-r from-primary/20 via-primary to-primary/20" />
+        </div>
+      )}
 
       <form
         onSubmit={handleSubmit}
@@ -691,6 +701,7 @@ export default function App() {
               template={projectTemplate}
               generating={isSubmitting}
               generationError={requestError}
+              streamedChars={streamedChars}
             />
           </div>
           <div
@@ -698,7 +709,10 @@ export default function App() {
               activeView === 'code' ? 'flex animate-fade-in' : 'hidden'
             }`}
           >
-            <CodeViewer file={selectedFile} />
+            <CodeViewer
+              file={selectedFile}
+              loading={status === 'running' && !requestError}
+            />
           </div>
         </section>
 
@@ -716,6 +730,7 @@ export default function App() {
               files={files}
               selectedPath={selectedPath}
               onSelect={handleSelectFile}
+              running={status === 'running' && !requestError}
             />
           </div>
           {files.length > 0 && (

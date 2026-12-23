@@ -359,6 +359,8 @@ The project will run inside WebContainer after all files are written. For React,
 
 Keep the project focused and compact. Avoid verbose comments, documentation, lockfiles, and files that are not needed to run the requested project.
 
+Before returning, verify that every component, icon, helper, import, and variable used in each file is actually defined or imported. Never reference a symbol that does not exist, so the preview renders on first load without runtime errors.
+
 Return one complete project artifact in the required format, with no extra commentary.`;
   const input = `prompt: ${prompt}\nuiPrompt: ${uiPrompt}`;
   const matchesTemplate = (content: string) =>
@@ -455,6 +457,8 @@ app.post('/edit', rateLimit, async (req: Request, res: Response) => {
   const instructions = `${getSystemPrompt()}
 
 You are applying a follow-up change to an existing ${template} project that is already running in WebContainer.
+
+Keep every referenced component, icon, helper, import, and variable defined or imported so the preview continues to render without runtime errors.
 
 Only edit files from the supplied existing project. Do not create or delete files, modify package.json or lockfiles, run shell commands, replace the project, or include unchanged files. Prefer using the dependencies and structure already present. Preserve all unrelated existing behavior.
 

@@ -91,6 +91,37 @@
     mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black, transparent 75%);
   }
 
+  .stream-line {
+    position: relative;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgba(231, 247, 251, 0.07);
+  }
+
+  .stream-line::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(34, 199, 238, 0.5),
+      rgba(34, 199, 238, 0.12),
+      transparent
+    );
+    transform: translateX(-100%);
+    animation: stream-shimmer 1.6s ease-in-out infinite;
+  }
+
+  .loader-grid {
+    background-image:
+      linear-gradient(rgba(34, 199, 238, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 199, 238, 0.06) 1px, transparent 1px);
+    background-size: 32px 32px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, black, transparent 75%);
+    mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, black, transparent 75%);
+  }
+
   .btn {
     @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium;
     transition:
@@ -215,4 +246,27 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@keyframes stream-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes loader-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-loader-float {
+  animation: loader-float 3.2s ease-in-out infinite;
 }

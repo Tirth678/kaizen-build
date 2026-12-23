@@ -120,10 +120,12 @@ export function FileExplorer({
   files,
   selectedPath,
   onSelect,
+  running = false,
 }: {
   files: BuildFile[];
   selectedPath: string | null;
   onSelect: (file: BuildFile) => void;
+  running?: boolean;
 }) {
   const tree = useMemo(() => buildTree(files), [files]);
 
@@ -157,9 +159,24 @@ export function FileExplorer({
   return (
     <div className="py-2">
       {files.length === 0 ? (
-        <p className="animate-fade-in px-3 py-6 text-center text-xs text-foreground/40">
-          Generated files will appear here
-        </p>
+        running ? (
+          <div className="animate-fade-in space-y-3 px-4 py-4" aria-hidden>
+            <div className="flex items-center gap-2 text-[11px] text-foreground/45">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse-soft" />
+              <span>waiting for files</span>
+            </div>
+            {[72, 54, 84, 46, 66].map((width, i) => (
+              <div key={i} className="flex items-center gap-2 pl-1">
+                <span className="h-3 w-3 shrink-0 rounded bg-foreground/10" />
+                <div className="stream-line h-2.5" style={{ width: `${width}%` }} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="animate-fade-in px-3 py-6 text-center text-xs text-foreground/40">
+            Generated files will appear here
+          </p>
+        )
       ) : (
         <Node
           node={tree}

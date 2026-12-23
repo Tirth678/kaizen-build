@@ -163,7 +163,13 @@ function tokenizeLine(line: string, state: HighlightState): React.ReactNode[] {
   return tokens;
 }
 
-export function CodeViewer({ file }: { file: BuildFile | null }) {
+export function CodeViewer({
+  file,
+  loading = false,
+}: {
+  file: BuildFile | null;
+  loading?: boolean;
+}) {
   const [autoScroll, setAutoScroll] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -174,6 +180,38 @@ export function CodeViewer({ file }: { file: BuildFile | null }) {
   }, [file?.content, autoScroll]);
 
   if (!file) {
+    if (loading) {
+      return (
+        <div className="flex min-h-0 flex-1 animate-fade-in flex-col" style={{ background: COLORS.background }}>
+          <div
+            className="flex h-10 shrink-0 items-center gap-2 border-b px-3 sm:px-4"
+            style={{ background: COLORS.chrome, borderColor: COLORS.border }}
+          >
+            <span className="h-3 w-3 rounded-full bg-primary/60 animate-pulse-soft" />
+            <div className="stream-line h-2.5 w-32" aria-hidden />
+          </div>
+          <div className="space-y-3 px-4 py-4" aria-hidden>
+            {[58, 74, 42, 86, 64, 78, 36, 69].map((width, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <span
+                  className="w-6 shrink-0 text-right font-mono text-[11px]"
+                  style={{ color: COLORS.muted }}
+                >
+                  {i + 1}
+                </span>
+                <div
+                  className="stream-line h-2.5"
+                  style={{ width: `${width}%`, animationDelay: `${i * 90}ms` }}
+                />
+              </div>
+            ))}
+            <p className="pt-2 text-xs" style={{ color: COLORS.muted }}>
+              Streaming code as the model writes it
+            </p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex min-h-0 flex-1 animate-fade-in flex-col items-center justify-center gap-3 px-4 text-center">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/5 text-foreground/35 ring-1 ring-foreground/10">

@@ -121,7 +121,7 @@ function createFileTree(files: BuildFile[], template: ProjectTemplate): FileSyst
     if (!hasViteConfig) {
       contents.set(
         'vite.config.js',
-        "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n\nexport default defineConfig({\n  plugins: [react()],\n});\n",
+        "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n\nexport default defineConfig({\n  plugins: [react()],\n  server: { host: '0.0.0.0', allowedHosts: true },\n});\n",
       );
     }
 
@@ -143,6 +143,19 @@ function createFileTree(files: BuildFile[], template: ProjectTemplate): FileSyst
         'index.html',
         `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Preview</title></head><body><div id="root"></div><script type="module" src="/src/${entry}"></script></body></html>`,
       );
+    }
+  }
+
+  if (template === 'react') {
+    const html = contents.get('index.html') ?? '';
+    const hook =
+      '<script>(function(){var send=function(p){p.source="koder-preview";try{parent.postMessage(p,"*")}catch(e){}};window.addEventListener("error",function(e){var err=e.error||{};send({type:"error",message:(err&&err.message)||e.message||"Runtime error",stack:(err&&err.stack)||""})});window.addEventListener("unhandledrejection",function(e){var r=e.reason;send({type:"error",message:(r&&r.message)||String(r||"Unhandled rejection"),stack:(r&&r.stack)||""})});})();</script>';
+    if (/<head[^>]*>/i.test(html)) {
+      contents.set('index.html', html.replace(/<head[^>]*>/i, (match) => `${match}${hook}`));
+    } else if (/<html[^>]*>/i.test(html)) {
+      contents.set('index.html', html.replace(/<html[^>]*>/i, (match) => `${match}${hook}`));
+    } else {
+      contents.set('index.html', `${hook}${html}`);
     }
   }
 
@@ -257,7 +270,11 @@ async function runProject(
     template === 'react'
       ? ['run', script, '--', '--host', '0.0.0.0']
       : ['run', script];
-  const process = await webcontainer.spawn('npm', args);
+  const process = await webcontainer.spawn('npm', args, {
+    env: {
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.webcontainer-api.io,localhost,127.0.0.1',
+    },
+  });
   projectProcess = process;
   void process.output
     .pipeTo(new WritableStream<string>({ write: onLog }))

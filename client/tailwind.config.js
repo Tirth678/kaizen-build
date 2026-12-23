@@ -36,6 +36,14 @@ export default {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(300%)' },
         },
+        'bounce-dot': {
+          '0%, 80%, 100%': { opacity: '0.2', transform: 'translateY(0)' },
+          '40%': { opacity: '1', transform: 'translateY(-3px)' },
+        },
+        'ring-pulse': {
+          '0%': { transform: 'scale(0.82)', opacity: '0.5' },
+          '100%': { transform: 'scale(1.45)', opacity: '0' },
+        },
       },
       animation: {
         'fade-in': 'fade-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both',
@@ -43,6 +51,8 @@ export default {
         'scale-in': 'scale-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both',
         'pulse-soft': 'pulse-soft 1.6s ease-in-out infinite',
         progress: 'progress 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite',
+        'bounce-dot': 'bounce-dot 1.2s ease-in-out infinite',
+        'ring-pulse': 'ring-pulse 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite',
       },
     },
   },
